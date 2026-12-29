@@ -236,7 +236,14 @@
       <main class="parchment-stage" id="parchment-stage">
         <section class="game-hud" aria-label="Game Progression and Scoring">
           <div class="hud-left">
-            <span class="hud-badge" id="hud-level">Level 1/4 · Apprentice</span>
+            <span class="hud-badge" id="hud-level">Level 1/5 · Apprentice</span>
+            <div class="level-pills" role="group" aria-label="Select Level">
+              <button type="button" class="level-pill is-active" data-level-btn="0" title="Level 1: Apprentice">1</button>
+              <button type="button" class="level-pill is-locked" data-level-btn="1" disabled title="Level 2: Nocturnal (Locked — Complete Level 1)">2 🔒</button>
+              <button type="button" class="level-pill is-locked" data-level-btn="2" disabled title="Level 3: Astrolabe (Locked)">3 🔒</button>
+              <button type="button" class="level-pill is-locked" data-level-btn="3" disabled title="Level 4: Illuminator (Locked)">4 🔒</button>
+              <button type="button" class="level-pill is-locked" data-level-btn="4" disabled title="Level 5: Grand Master (Locked)">5 🔒</button>
+            </div>
             <span class="hud-stat">Targets: <strong id="hud-targets">0/2</strong></span>
             <div class="illumination-meter" id="illumination-meter" title="Available studio illumination">
               <span class="hud-stat">Light: <strong id="hud-timer">100%</strong></span>

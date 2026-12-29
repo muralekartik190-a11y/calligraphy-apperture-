@@ -103,9 +103,12 @@
   function loadProgress() {
     try {
       const raw = localStorage.getItem(PROGRESS_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { highScore: 0, highestLevel: 1, totalStars: 0, level1Completed: false, ...parsed };
+      }
     } catch { /* ignore storage errors */ }
-    return { highScore: 0, highestLevel: 1, totalStars: 0 };
+    return { highScore: 0, highestLevel: 1, totalStars: 0, level1Completed: false };
   }
 
   function saveProgress(prog) {
@@ -1315,9 +1318,34 @@
       renderAperture(rect.width, rect.height);
     };
 
+    const isLevelUnlocked = (index) => {
+      if (index <= 0) return true;
+      if (index === 1) return Boolean(player.progress.level1Completed);
+      return Boolean(player.progress.level1Completed) && (player.progress.highestLevel >= index + 1);
+    };
+
+    const updateLevelSelector = () => {
+      document.querySelectorAll('[data-level-btn]').forEach((btn) => {
+        const idx = Number(btn.dataset.levelBtn);
+        const unlocked = isLevelUnlocked(idx);
+        const active = idx === game.levelIndex;
+        const lvl = LEVELS[idx];
+        btn.disabled = !unlocked;
+        btn.classList.toggle('is-locked', !unlocked);
+        btn.classList.toggle('is-active', active);
+        btn.textContent = unlocked ? String(lvl.id) : `${lvl.id} 🔒`;
+        btn.title = unlocked
+          ? `Level ${lvl.id}: ${lvl.name}`
+          : idx === 1
+            ? `Level 2: ${lvl.name} (Locked — Complete Level 1)`
+            : `Level ${lvl.id}: ${lvl.name} (Locked)`;
+      });
+    };
+
     const updateGameHud = () => {
       const level = LEVELS[game.levelIndex];
       hudLevelEl.textContent = `Level ${level.id}/${LEVELS.length} · ${level.name}`;
+      updateLevelSelector();
       hudTargetsEl.textContent = `${player.capturedTargets.size}/${level.targets.length}`;
       const illumPct = Math.round(game.illumination * 100);
       hudTimerEl.textContent = game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED
@@ -1458,7 +1486,12 @@
     };
 
     const startLevel = (index) => {
-      game.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+      const targetIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+      if (!isLevelUnlocked(targetIndex)) {
+        announce(`Level ${targetIndex + 1} is locked. Complete Level 1 first.`);
+        return;
+      }
+      game.levelIndex = targetIndex;
       const level = LEVELS[game.levelIndex];
       game.state = GAME_STATES.PLAYING;
       game.timeLeft = level.timeLimit;
@@ -1746,6 +1779,14 @@
     document.getElementById('btn-controls-help').addEventListener('click', () => controlsDialog.showModal());
 
     // Game HUD & Dialog Controls
+    document.querySelectorAll('[data-level-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.levelBtn);
+        if (!isLevelUnlocked(idx)) return;
+        startLevel(idx);
+      });
+    });
+
     btnGameAction.addEventListener('click', () => {
       startLevel(game.state === GAME_STATES.PLAYING ? game.levelIndex : 0);
     });

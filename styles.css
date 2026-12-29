@@ -467,6 +467,47 @@ body[data-bg="botanical"] .prop-botanical {
   border: 1px solid rgba(223, 180, 98, 0.34);
 }
 
+.level-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(10, 6, 4, 0.45);
+  border: 1px solid rgba(223, 180, 98, 0.18);
+}
+
+.level-pill {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.level-pill:hover:not(:disabled) {
+  color: #fff3da;
+  background: rgba(223, 180, 98, 0.14);
+}
+
+.level-pill.is-active {
+  background: rgba(223, 180, 98, 0.24);
+  border-color: rgba(223, 180, 98, 0.5);
+  color: #fff3da;
+}
+
+.level-pill.is-locked,
+.level-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .hud-stat {
   font-size: 0.74rem;
   color: var(--text-muted);
