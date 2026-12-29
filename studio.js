@@ -72,11 +72,14 @@
   };
 
   const TARGETS = [
-    { id: 'crest', name: 'Crest', x: 0.5, y: 0.5 },
-    { id: 'botanical', name: 'Botanical', x: 0.28, y: 0.34 },
-    { id: 'owl', name: 'Owl', x: 0.72, y: 0.34 },
-    { id: 'astrolabe', name: 'Astrolabe', x: 0.30, y: 0.67 },
-    { id: 'quill', name: 'Quill Seal', x: 0.70, y: 0.67 }
+    { id: 'crest', name: 'Crest', x: 0.50, y: 0.50, scale: 1.15, reqFocus: 0.50 },
+    { id: 'botanical', name: 'Botanical', x: 0.24, y: 0.30, scale: 0.92, reqFocus: 0.60 },
+    { id: 'owl', name: 'Owl', x: 0.76, y: 0.32, scale: 0.96, reqFocus: 0.68 },
+    { id: 'astrolabe', name: 'Astrolabe', x: 0.28, y: 0.70, scale: 0.85, reqFocus: 0.76 },
+    { id: 'quill', name: 'Quill Seal', x: 0.74, y: 0.68, scale: 0.82, reqFocus: 0.80 },
+    { id: 'griffin', name: 'Griffin', x: 0.50, y: 0.24, scale: 0.72, reqFocus: 0.84 },
+    { id: 'ginkgo', name: 'Ginkgo', x: 0.18, y: 0.52, scale: 0.66, reqFocus: 0.88 },
+    { id: 'hourglass', name: 'Hourglass', x: 0.82, y: 0.52, scale: 0.62, reqFocus: 0.92 }
   ];
 
   const GAME_STATES = Object.freeze({
@@ -88,10 +91,10 @@
   });
 
   const LEVELS = [
-    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 12, timeLimit: 90, lockDist: 28, minFit: 0.55, maxFit: 1.95 },
-    { id: 2, name: 'Nocturnal', targets: [2, 4, 0], blades: 12, timeLimit: 75, lockDist: 22, minFit: 0.65, maxFit: 1.65 },
-    { id: 3, name: 'Astrolabe', targets: [3, 1, 2, 4], blades: 16, timeLimit: 65, lockDist: 18, minFit: 0.72, maxFit: 1.50 },
-    { id: 4, name: 'Illuminator', targets: [0, 1, 2, 3, 4], blades: 16, timeLimit: 60, lockDist: 14, minFit: 0.78, maxFit: 1.38 }
+    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 12, timeLimit: 90, lockDist: 30, minFit: 0.55, maxFit: 1.95, minFocus: 0.45 },
+    { id: 2, name: 'Nocturnal', targets: [2, 4, 5], blades: 12, timeLimit: 75, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65 },
+    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 65, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78 },
+    { id: 4, name: 'Illuminator', targets: [0, 5, 6, 7, 3], blades: 16, timeLimit: 60, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86 }
   ];
 
   const PROGRESS_KEY = 'parchment_aperture_progress_v1';
@@ -365,12 +368,57 @@
         break;
       }
       case 'quill': {
-        // Ornate quill & nib silhouette
-        ctx.moveTo(-r * 0.48, r * 0.56);
-        ctx.quadraticCurveTo(-r * 0.15, -r * 0.35, r * 0.55, -r * 0.58);
-        ctx.quadraticCurveTo(r * 0.28, r * 0.12, -r * 0.32, r * 0.42);
+        // Ornate quill & faceted inkwell silhouette
+        ctx.moveTo(-r * 0.42, r * 0.44);
+        ctx.quadraticCurveTo(-r * 0.14, -r * 0.36, r * 0.56, -r * 0.58);
+        ctx.quadraticCurveTo(r * 0.30, r * 0.08, -r * 0.28, r * 0.34);
         ctx.closePath();
         ctx.fill();
+        ctx.fillRect(-r * 0.54, r * 0.38, r * 0.36, r * 0.22);
+        break;
+      }
+      case 'griffin': {
+        // Winged heraldic griffin silhouette
+        ctx.moveTo(-r * 0.45, r * 0.38);
+        ctx.quadraticCurveTo(-r * 0.55, -r * 0.15, -r * 0.12, -r * 0.46);
+        ctx.lineTo(r * 0.08, -r * 0.62);
+        ctx.lineTo(r * 0.26, -r * 0.38);
+        ctx.quadraticCurveTo(r * 0.58, -r * 0.28, r * 0.48, r * 0.14);
+        ctx.quadraticCurveTo(r * 0.12, r * 0.16, r * 0.08, r * 0.46);
+        ctx.lineTo(-r * 0.24, r * 0.46);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+      case 'ginkgo': {
+        // Twin bilobed ginkgo leaves silhouette
+        [[-0.14, 0.06, -0.35], [0.16, -0.06, 0.4]].forEach(([gx, gy, ang]) => {
+          ctx.save();
+          ctx.translate(gx * r, gy * r);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.moveTo(0, r * 0.44);
+          ctx.lineTo(-r * 0.36, -r * 0.18);
+          ctx.quadraticCurveTo(-r * 0.12, -r * 0.42, 0, -r * 0.18);
+          ctx.quadraticCurveTo(r * 0.12, -r * 0.42, r * 0.36, -r * 0.18);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        });
+        break;
+      }
+      case 'hourglass': {
+        // Ornate alchemist hourglass silhouette
+        ctx.moveTo(-r * 0.42, -r * 0.52);
+        ctx.lineTo(r * 0.42, -r * 0.52);
+        ctx.lineTo(r * 0.08, 0);
+        ctx.lineTo(r * 0.42, r * 0.52);
+        ctx.lineTo(-r * 0.42, r * 0.52);
+        ctx.lineTo(-r * 0.08, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(-r * 0.48, -r * 0.60, r * 0.96, r * 0.10);
+        ctx.fillRect(-r * 0.48, r * 0.50, r * 0.96, r * 0.10);
         break;
       }
     }
@@ -380,26 +428,28 @@
     targetsCtx.clearRect(0, 0, w, h);
     const isDarkPaper = state.paper === 'charcoal';
     const baseFill = isDarkPaper ? 'rgba(223, 180, 98, 0.22)' : 'rgba(66, 40, 20, 0.18)';
-    const activeFill = isDarkPaper ? 'rgba(255, 214, 120, 0.42)' : 'rgba(72, 38, 14, 0.36)';
+    const activeFill = isDarkPaper ? 'rgba(255, 214, 120, 0.45)' : 'rgba(72, 38, 14, 0.38)';
+    const doneFill = isDarkPaper ? 'rgba(110, 231, 160, 0.36)' : 'rgba(36, 110, 68, 0.34)';
 
     TARGETS.forEach((target, idx) => {
       const tx = target.x * w;
       const ty = target.y * h;
       const isActive = idx === state.aperture.targetIndex;
-      const r = Math.min(w, h) * 0.085;
+      const isCaptured = player.capturedTargets.has(idx);
+      const r = Math.min(w, h) * 0.082 * target.scale;
 
       targetsCtx.save();
       targetsCtx.translate(tx, ty);
-      targetsCtx.fillStyle = isActive ? activeFill : baseFill;
-      targetsCtx.strokeStyle = isActive ? activeFill : baseFill;
+      targetsCtx.fillStyle = isCaptured ? doneFill : isActive ? activeFill : baseFill;
+      targetsCtx.strokeStyle = isCaptured ? doneFill : isActive ? activeFill : baseFill;
       drawTargetMotif(targetsCtx, target.id, r);
 
       if (isActive) {
-        targetsCtx.strokeStyle = isDarkPaper ? 'rgba(255, 214, 120, 0.6)' : 'rgba(148, 86, 28, 0.55)';
-        targetsCtx.lineWidth = 1.25;
+        targetsCtx.strokeStyle = isDarkPaper ? 'rgba(255, 214, 120, 0.65)' : 'rgba(148, 86, 28, 0.58)';
+        targetsCtx.lineWidth = 1.3;
         targetsCtx.setLineDash([4, 4]);
         targetsCtx.beginPath();
-        targetsCtx.arc(0, 0, r * 0.95, 0, Math.PI * 2);
+        targetsCtx.arc(0, 0, r * 0.96, 0, Math.PI * 2);
         targetsCtx.stroke();
       }
       targetsCtx.restore();
@@ -425,8 +475,9 @@
     const target = TARGETS[state.aperture.targetIndex];
     const tx = target.x * w;
     const ty = target.y * h;
-    const targetR = Math.min(w, h) * 0.085;
+    const targetR = Math.min(w, h) * 0.082 * target.scale;
     const level = LEVELS[game.levelIndex] || LEVELS[0];
+    const requiredFocus = Math.max(level.minFocus || 0.45, target.reqFocus || 0.5);
 
     const dist = Math.hypot(cx - tx, cy - ty);
     const maxRange = targetR + openR;
@@ -434,16 +485,19 @@
 
     const fitRatio = openR / Math.max(1, targetR);
     const fitOk = fitRatio >= level.minFit && fitRatio <= level.maxFit;
-    const isLocked = isColliding && dist <= level.lockDist && fitOk;
+    const focusOk = state.aperture.renderFocusDepth >= requiredFocus;
+    const isLocked = isColliding && dist <= level.lockDist && fitOk && focusOk;
 
     const distScore = Math.max(0, 1 - dist / Math.max(1, targetR * 2.2));
     const fitScore = fitOk ? 1 : Math.max(0, 1 - Math.abs(fitRatio - 1.05) * 0.75);
+    const focusScore = Math.min(1, state.aperture.renderFocusDepth / Math.max(0.1, requiredFocus));
     const alignmentPct = state.aperture.active
-      ? Math.round((distScore * 0.65 + fitScore * 0.35) * 100)
+      ? Math.round((distScore * 0.5 + fitScore * 0.25 + focusScore * 0.25) * 100)
       : 0;
 
     const collisionState = isLocked ? 'locked' : isColliding ? 'partial' : 'out-of-range';
-    game.collision = { isColliding, isLocked, alignmentPct, collisionState };
+    const needsFocus = isColliding && dist <= level.lockDist && fitOk && !focusOk;
+    game.collision = { isColliding, isLocked, alignmentPct, collisionState, needsFocus };
     return game.collision;
   }
 
@@ -1150,11 +1204,13 @@
       hudComboEl.textContent = `x${player.combo}`;
       hudBestEl.textContent = String(player.progress.highScore);
 
-      const { alignmentPct, collisionState } = game.collision;
+      const { alignmentPct, collisionState, needsFocus } = game.collision;
       hudLockPill.dataset.lock = collisionState;
       hudLockPill.textContent = collisionState === 'locked'
         ? `LOCKED · ${alignmentPct}%`
-        : `Alignment: ${alignmentPct}%`;
+        : needsFocus
+          ? `Sharpen Focus · ${alignmentPct}%`
+          : `Alignment: ${alignmentPct}%`;
 
       btnGamePause.disabled = game.state !== GAME_STATES.PLAYING && game.state !== GAME_STATES.PAUSED;
       btnGamePause.textContent = game.state === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
@@ -1572,7 +1628,7 @@
       } else if (key === 'p') {
         e.preventDefault();
         switchTarget(-1);
-      } else if (/^[1-5]$/.test(e.key)) {
+      } else if (/^[1-8]$/.test(e.key)) {
         e.preventDefault();
         switchTarget(Number(e.key) - 1, true);
       } else if (e.code === 'Space' && tag !== 'BUTTON') {
