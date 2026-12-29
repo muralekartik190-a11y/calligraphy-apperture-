@@ -93,10 +93,10 @@
 
   const LEVELS = [
     { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false, spillCount: 0, spillSpeed: 0, hazardChaos: 0, splitLanes: false },
-    { id: 2, name: 'Nocturnal', targets: [1, 2, 3, 4, 6, 7], blades: 12, timeLimit: 68, lockDist: 18, minFit: 0.70, maxFit: 1.52, minFocus: 0.72, driftSpeed: 0.016, requireSequence: true, spillCount: 2, spillSpeed: 0.12, hazardChaos: 0.35, splitLanes: true },
-    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 60, lockDist: 14, minFit: 0.76, maxFit: 1.38, minFocus: 0.80, driftSpeed: 0.025, requireSequence: true, spillCount: 4, spillSpeed: 0.16, hazardChaos: 0.75, splitLanes: true },
-    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 55, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.88, driftSpeed: 0.034, requireSequence: true, spillCount: 5, spillSpeed: 0.21, hazardChaos: 1.15, splitLanes: true },
-    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 52, lockDist: 8, minFit: 0.86, maxFit: 1.22, minFocus: 0.92, driftSpeed: 0.044, requireSequence: true, spillCount: 6, spillSpeed: 0.25, hazardChaos: 1.5, splitLanes: true }
+    { id: 2, name: 'Nocturnal', targets: [1, 2, 3, 4, 6, 7], blades: 12, timeLimit: 75, lockDist: 20, minFit: 0.68, maxFit: 1.56, minFocus: 0.70, driftSpeed: 0.015, requireSequence: true, spillCount: 2, spillSpeed: 0.105, hazardChaos: 0.35, splitLanes: true },
+    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 62, lockDist: 14, minFit: 0.76, maxFit: 1.38, minFocus: 0.80, driftSpeed: 0.025, requireSequence: true, spillCount: 4, spillSpeed: 0.15, hazardChaos: 0.75, splitLanes: true },
+    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 58, lockDist: 11, minFit: 0.80, maxFit: 1.30, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true, spillCount: 5, spillSpeed: 0.19, hazardChaos: 1.1, splitLanes: true },
+    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 55, lockDist: 9, minFit: 0.84, maxFit: 1.24, minFocus: 0.90, driftSpeed: 0.040, requireSequence: true, spillCount: 6, spillSpeed: 0.23, hazardChaos: 1.4, splitLanes: true }
   ];
 
   const PROGRESS_KEY = 'parchment_aperture_progress_v1';
@@ -1931,7 +1931,8 @@
 
     btnGameAction.addEventListener('click', () => {
       keysDown.clear();
-      startLevel(game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED ? game.levelIndex : 0);
+      const resumeSame = game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED || game.state === GAME_STATES.DEFEAT;
+      startLevel(resumeSame ? game.levelIndex : 0);
     });
 
     btnGamePause.addEventListener('click', togglePause);
@@ -2146,14 +2147,13 @@
           ap.shutterKick = 0;
         }
 
-        if (apertureChanged) {
-          redrawAperture();
-          updateGameHud();
-        }
+        let needsApertureRedraw = apertureChanged;
+        let needsHudRefresh = apertureChanged;
 
         if (game.state === GAME_STATES.PLAYING) {
           const level = LEVELS[game.levelIndex];
-          const rect = sheetEl.getBoundingClientRect();
+          const w = sheetEl.clientWidth || 800;
+          const h = sheetEl.clientHeight || 500;
 
           if (level.driftSpeed > 0) {
             const phase = timestamp * 0.0012;
@@ -2166,14 +2166,14 @@
               t.x = Math.min(maxTx, Math.max(minTx, t.baseX + Math.cos(phase + order * 1.7) * radius));
               t.y = Math.min(0.82, Math.max(0.18, t.baseY + Math.sin(phase * 1.3 + order * 2.1) * radius));
             });
-            renderTargets(rect.width, rect.height);
-            redrawAperture();
+            renderTargets(w, h);
+            needsApertureRedraw = true;
           }
 
           if (game.spills.length > 0) {
             game.spillCooldown = Math.max(0, game.spillCooldown - dt);
-            const minDim = Math.min(rect.width, rect.height);
-            const { cx, cy } = getApertureMetrics(rect.width, rect.height);
+            const minDim = Math.min(w, h);
+            const { cx, cy } = getApertureMetrics(w, h);
             let spillHit = false;
 
             const chaos = level.hazardChaos || 0;
@@ -2196,29 +2196,32 @@
               if (s.x < minX || s.x > maxX) { s.vx *= -1; s.x = Math.min(maxX, Math.max(minX, s.x)); }
               if (s.y < 0.16 || s.y > 0.84) { s.vy *= -1; s.y = Math.min(0.84, Math.max(0.16, s.y)); }
 
-              const sx = s.x * rect.width;
-              const sy = s.y * rect.height;
+              const sx = s.x * w;
+              const sy = s.y * h;
               const sr = s.rNorm * minDim;
               if (game.spillCooldown <= 0 && Math.hypot(cx - sx, cy - sy) < sr + 14) {
                 spillHit = true;
               }
             });
 
-            renderSpills(rect.width, rect.height, timestamp);
+            renderSpills(w, h, timestamp);
+            needsApertureRedraw = true;
 
             if (spillHit) {
               game.spillCooldown = 1.4;
               game.illumination = Math.max(0, game.illumination - 0.12);
               game.timeLeft = game.illumination * level.timeLimit;
               player.combo = 1;
+              player.comboTimer = 0;
+              player.spillHits += 1;
               state.aperture.shutterKick = 0.1;
+              playSound('spill');
               sheetEl.classList.remove('is-spill-hit');
               void sheetEl.offsetWidth;
               sheetEl.classList.add('is-spill-hit');
-              updateGameHud();
+              showFeedback('Ink Spill Hit! -12% Light', 'warn');
+              needsHudRefresh = true;
               announce('Ink spill collision! -12% illumination');
-            } else {
-              redrawAperture();
             }
           }
 
@@ -2232,17 +2235,26 @@
             comboFillEl.style.width = `${cPct}%`;
             if (player.comboTimer <= 0) {
               player.combo = 1;
-              updateGameHud();
+              needsHudRefresh = true;
               announce('Combo streak expired');
             }
           }
 
           if (Math.round(game.illumination * 100) !== prevPct) {
-            updateGameHud();
+            needsHudRefresh = true;
           }
           if (game.illumination <= 0) {
             completeLevel(true);
+            needsApertureRedraw = false;
+            needsHudRefresh = false;
           }
+        }
+
+        if (needsApertureRedraw) {
+          redrawAperture();
+        }
+        if (needsHudRefresh) {
+          updateGameHud();
         }
       }
 
