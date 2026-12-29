@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parchment Studio — 2D Calligraphy Atelier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-bg="scriptorium" data-paper="vellum">
+  <!-- Ambient Lighting & Dust Motes Layer -->
+  <canvas id="ambient-canvas" class="ambient-layer" aria-hidden="true"></canvas>
+  <div class="warm-vignette" aria-hidden="true"></div>
+  <div class="sunlight-shafts" aria-hidden="true"></div>
+
+  <!-- Decorative Atelier Props (Framing the Desk) -->
+  <div class="desk-prop prop-candle" aria-hidden="true">
+    <svg viewBox="0 0 120 140" class="candle-svg">
+      <defs>
+        <radialGradient id="brassGrad" cx="40%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#f3d488"/>
+          <stop offset="50%" stop-color="#b58333"/>
+          <stop offset="100%" stop-color="#5c3d12"/>
+        </radialGradient>
+        <radialGradient id="waxGrad" cx="35%" cy="35%" r="70%">
+          <stop offset="0%" stop-color="#fff9eb"/>
+          <stop offset="65%" stop-color="#e8d8b7"/>
+          <stop offset="100%" stop-color="#bba47c"/>
+        </radialGradient>
+        <radialGradient id="flameGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(255, 210, 110, 0.75)"/>
+          <stop offset="50%" stop-color="rgba(255, 145, 45, 0.28)"/>
+          <stop offset="100%" stop-color="rgba(255, 120, 20, 0)"/>
+        </radialGradient>
+      </defs>
+      <!-- Brass Saucer -->
+      <ellipse cx="60" cy="76" rx="46" ry="44" fill="rgba(0,0,0,0.45)"/>
+      <circle cx="60" cy="72" r="44" fill="url(#brassGrad)" stroke="#3d270a" stroke-width="1.5"/>
+      <circle cx="60" cy="72" r="35" fill="none" stroke="rgba(255,235,175,0.35)" stroke-width="1"/>
+      <!-- Brass Handle -->
+      <path d="M18 72 C6 72, 4 88, 18 88" fill="none" stroke="url(#brassGrad)" stroke-width="6" stroke-linecap="round"/>
+      <!-- Pillar Candle -->
+      <circle cx="60" cy="72" r="22" fill="url(#waxGrad)" stroke="#a88f64" stroke-width="1"/>
+      <circle cx="60" cy="72" r="16" fill="#d9c49e" opacity="0.55"/>
+      <!-- Melted Wax Pool -->
+      <ellipse cx="60" cy="71" rx="12" ry="10" fill="#f7ebd2" opacity="0.85"/>
+      <!-- Flame Glow & Wick -->
+      <circle cx="60" cy="68" r="38" fill="url(#flameGlow)" class="candle-flame-glow"/>
+      <circle cx="60" cy="69" r="5" fill="#fff7d6" class="candle-flame-core"/>
+      <circle cx="60" cy="69" r="2" fill="#ffffff"/>
+    </svg>
+  </div>
+
+  <div class="desk-prop prop-seal" aria-hidden="true">
+    <svg viewBox="0 0 110 110" class="seal-svg">
+      <defs>
+        <radialGradient id="waxSealRed" cx="35%" cy="35%" r="70%">
+          <stop offset="0%" stop-color="#c93b2b"/>
+          <stop offset="60%" stop-color="#8b1d14"/>
+          <stop offset="100%" stop-color="#4e0c08"/>
+        </radialGradient>
+      </defs>
+      <path d="M55 14 C68 12, 78 20, 88 26 C96 36, 98 52, 92 66 C88 80, 74 92, 58 95 C42 96, 26 88, 19 74 C12 60, 14 42, 24 30 C33 18, 44 15, 55 14 Z" fill="url(#waxSealRed)" filter="drop-shadow(0 6px 8px rgba(0,0,0,0.5))"/>
+      <circle cx="55" cy="55" r="26" fill="none" stroke="#5d110b" stroke-width="2.5"/>
+      <circle cx="55" cy="55" r="22" fill="none" stroke="rgba(255,180,160,0.22)" stroke-width="1"/>
+      <path d="M48 68 L55 38 L62 68 M50 59 L60 59" fill="none" stroke="#62120c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <div class="desk-prop prop-botanical" aria-hidden="true">
+    <svg viewBox="0 0 160 160" class="botanical-svg">
+      <g fill="none" stroke="#5e6b46" stroke-width="1.6" stroke-linecap="round" opacity="0.68">
+        <path d="M140 150 C110 118, 76 80, 26 24"/>
+        <path d="M116 124 C95 122, 82 114, 76 102 C92 104, 106 112, 116 124 Z" fill="rgba(94,107,70,0.35)"/>
+        <path d="M100 106 C104 86, 114 74, 126 68 C122 86, 112 98, 100 106 Z" fill="rgba(94,107,70,0.35)"/>
+        <path d="M84 88 C64 88, 50 80, 42 68 C60 69, 74 76, 84 88 Z" fill="rgba(94,107,70,0.35)"/>
+        <path d="M68 70 C72 50, 82 38, 94 32 C90 50, 80 62, 68 70 Z" fill="rgba(94,107,70,0.35)"/>
+        <path d="M50 50 C34 50, 22 44, 16 34 C30 35, 42 40, 50 50 Z" fill="rgba(94,107,70,0.35)"/>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Main Single-Screen Studio Shell -->
+  <div class="studio-shell">
+    <!-- Top Studio Header Bar -->
+    <header class="studio-header">
+      <div class="brand-block">
+        <span class="brand-emblem" aria-hidden="true">✒</span>
+        <div>
+          <h1 class="brand-title">Parchment Studio</h1>
+          <p class="brand-subtitle">Phase 1 · 2D Calligraphy Atelier</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="control-group" role="group" aria-label="Artistic background atmosphere">
+          <span class="group-label">Atmosphere</span>
+          <div class="pill-bar">
+            <button type="button" class="pill-btn is-active" data-bg-btn="scriptorium" aria-pressed="true">Scriptorium</button>
+            <button type="button" class="pill-btn" data-bg-btn="sunlit" aria-pressed="false">Sunlit Atelier</button>
+            <button type="button" class="pill-btn" data-bg-btn="midnight" aria-pressed="false">Midnight</button>
+            <button type="button" class="pill-btn" data-bg-btn="botanical" aria-pressed="false">Botanical</button>
+          </div>
+        </div>
+
+        <div class="control-group" role="group" aria-label="Parchment paper style">
+          <span class="group-label">Parchment</span>
+          <div class="pill-bar">
+            <button type="button" class="pill-btn is-active" data-paper-btn="vellum" aria-pressed="true">Vellum</button>
+            <button type="button" class="pill-btn" data-paper-btn="cotton" aria-pressed="false">Cotton</button>
+            <button type="button" class="pill-btn" data-paper-btn="sepia" aria-pressed="false">Scroll</button>
+            <button type="button" class="pill-btn" data-paper-btn="charcoal" aria-pressed="false">Charcoal</button>
+          </div>
+        </div>
+
+        <div class="action-buttons">
+          <button type="button" id="btn-candle-toggle" class="icon-btn is-active" aria-pressed="true" title="Toggle warm candlelight">
+            <span aria-hidden="true">🕯</span>
+            <span class="btn-text">Warmth</span>
+          </button>
+          <button type="button" id="btn-undo" class="icon-btn" title="Undo last stroke">
+            <span aria-hidden="true">↶</span>
+            <span class="btn-text">Undo</span>
+          </button>
+          <button type="button" id="btn-redo" class="icon-btn" title="Redo stroke">
+            <span aria-hidden="true">↷</span>
+            <span class="btn-text">Redo</span>
+          </button>
+          <button type="button" id="btn-clear" class="icon-btn" title="Fresh parchment sheet">
+            <span aria-hidden="true">✦</span>
+            <span class="btn-text">Fresh</span>
+          </button>
+          <button type="button" id="btn-export" class="icon-btn icon-btn-primary" title="Save artwork as PNG">
+            <span aria-hidden="true">↓</span>
+            <span class="btn-text">Save PNG</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Middle Workspace: Left Inkwells | Center Parchment | Right Equipment -->
+    <div class="studio-stage">
+      <!-- Left Shelf: Ink Bottles -->
+      <aside class="ink-shelf" aria-label="Ink Bottles">
+        <h2 class="tray-heading">Inkwells</h2>
+        <div class="ink-rack" role="radiogroup" aria-label="Select ink color">
+          <button type="button" class="ink-bottle is-selected" data-ink="walnut" data-color="#3b2314" aria-checked="true" role="radio" aria-label="Walnut Sepia ink">
+            <svg viewBox="0 0 64 76" class="bottle-svg" aria-hidden="true">
+              <rect x="23" y="6" width="18" height="10" rx="2" fill="#9a6b3d" stroke="#4a2e14" stroke-width="1.2"/>
+              <rect x="21" y="15" width="22" height="6" rx="2" fill="#d8b878" stroke="#5b3f16" stroke-width="1.2"/>
+              <path d="M22 21 L12 33 C10 36, 10 42, 10 50 L10 62 C10 67, 14 70, 20 70 L44 70 C50 70, 54 67, 54 62 L54 50 C54 42, 54 36, 52 33 L42 21 Z" fill="rgba(255,250,240,0.16)" stroke="rgba(255,235,205,0.45)" stroke-width="1.4"/>
+              <path d="M13 42 C24 39, 40 45, 51 41 L51 62 C51 65, 48 67, 44 67 L20 67 C16 67, 13 65, 13 62 Z" fill="#3b2314"/>
+              <path d="M16 36 L16 60" stroke="rgba(255,255,255,0.38)" stroke-width="2.5" stroke-linecap="round"/>
+              <rect x="19" y="48" width="26" height="14" rx="2" fill="#efe2c4" stroke="#9e8458" stroke-width="0.9"/>
+              <line x1="23" y1="53" x2="41" y2="53" stroke="#5b3f24" stroke-width="1.2"/>
+              <line x1="25" y1="57" x2="39" y2="57" stroke="#5b3f24" stroke-width="1"/>
+            </svg>
+            <span class="ink-name">Walnut</span>
+          </button>
+
+          <button type="button" class="ink-bottle" data-ink="irongall" data-color="#171412" aria-checked="false" role="radio" aria-label="Iron Gall Black ink">
+            <svg viewBox="0 0 64 76" class="bottle-svg" aria-hidden="true">
+              <rect x="23" y="6" width="18" height="10" rx="2" fill="#705236" stroke="#302012" stroke-width="1.2"/>
+              <rect x="21" y="15" width="22" height="6" rx="2" fill="#c2a266" stroke="#4a3312" stroke-width="1.2"/>
+              <path d="M22 21 L12 33 C10 36, 10 42, 10 50 L10 62 C10 67, 14 70, 20 70 L44 70 C50 70, 54 67, 54 62 L54 50 C54 42, 54 36, 52 33 L42 21 Z" fill="rgba(255,250,240,0.16)" stroke="rgba(255,235,205,0.45)" stroke-width="1.4"/>
+              <path d="M13 40 C26 43, 38 38, 51 42 L51 62 C51 65, 48 67, 44 67 L20 67 C16 67, 13 65, 13 62 Z" fill="#171412"/>
+              <path d="M16 36 L16 60" stroke="rgba(255,255,255,0.38)" stroke-width="2.5" stroke-linecap="round"/>
+              <rect x="19" y="48" width="26" height="14" rx="2" fill="#efe2c4" stroke="#9e8458" stroke-width="0.9"/>
+              <line x1="23" y1="53" x2="41" y2="53" stroke="#1f1a16" stroke-width="1.2"/>
+              <line x1="25" y1="57" x2="39" y2="57" stroke="#1f1a16" stroke-width="1"/>
+            </svg>
+            <span class="ink-name">Iron Gall</span>
+          </button>
+
+          <button type="button" class="ink-bottle" data-ink="vermilion" data-color="#a8281e" aria-checked="false" role="radio" aria-label="Vermilion Cinnabar ink">
+            <svg viewBox="0 0 64 76" class="bottle-svg" aria-hidden="true">
+              <rect x="23" y="6" width="18" height="10" rx="2" fill="#9a6b3d" stroke="#4a2e14" stroke-width="1.2"/>
+              <rect x="21" y="15" width="22" height="6" rx="2" fill="#d8b878" stroke="#5b3f16" stroke-width="1.2"/>
+              <path d="M22 21 L12 33 C10 36, 10 42, 10 50 L10 62 C10 67, 14 70, 20 70 L44 70 C50 70, 54 67, 54 62 L54 50 C54 42, 54 36, 52 33 L42 21 Z" fill="rgba(255,250,240,0.16)" stroke="rgba(255,235,205,0.45)" stroke-width="1.4"/>
+              <path d="M13 43 C24 39, 40 44, 51 40 L51 62 C51 65, 48 67, 44 67 L20 67 C16 67, 13 65, 13 62 Z" fill="#a8281e"/>
+              <path d="M16 36 L16 60" stroke="rgba(255,255,255,0.38)" stroke-width="2.5" stroke-linecap="round"/>
+              <rect x="19" y="48" width="26" height="14" rx="2" fill="#efe2c4" stroke="#9e8458" stroke-width="0.9"/>
+              <line x1="23" y1="53" x2="41" y2="53" stroke="#851c14" stroke-width="1.2"/>
+              <line x1="25" y1="57" x2="39" y2="57" stroke="#851c14" stroke-width="1"/>
+            </svg>
+            <span class="ink-name">Vermilion</span>
+          </button>
+
+          <button type="button" class="ink-bottle" data-ink="indigo" data-color="#1d3b5c" aria-checked="false" role="radio" aria-label="Prussian Indigo ink">
+            <svg viewBox="0 0 64 76" class="bottle-svg" aria-hidden="true">
+              <rect x="23" y="6" width="18" height="10" rx="2" fill="#9a6b3d" stroke="#4a2e14" stroke-width="1.2"/>
+              <rect x="21" y="15" width="22" height="6" rx="2" fill="#d8b878" stroke="#5b3f16" stroke-width="1.2"/>
+              <path d="M22 21 L12 33 C10 36, 10 42, 10 50 L10 62 C10 67, 14 70, 20 70 L44 70 C50 70, 54 67, 54 62 L54 50 C54 42, 54 36, 52 33 L42 21 Z" fill="rgba(255,250,240,0.16)" stroke="rgba(255,235,205,0.45)" stroke-width="1.4"/>
+              <path d="M13 41 C25 44, 38 39, 51 42 L51 62 C51 65, 48 67, 44 67 L20 67 C16 67, 13 65, 13 62 Z" fill="#1d3b5c"/>
+              <path d="M16 36 L16 60" stroke="rgba(255,255,255,0.38)" stroke-width="2.5" stroke-linecap="round"/>
+              <rect x="19" y="48" width="26" height="14" rx="2" fill="#efe2c4" stroke="#9e8458" stroke-width="0.9"/>
+              <line x1="23" y1="53" x2="41" y2="53" stroke="#18304a" stroke-width="1.2"/>
+              <line x1="25" y1="57" x2="39" y2="57" stroke="#18304a" stroke-width="1"/>
+            </svg>
+            <span class="ink-name">Indigo</span>
+          </button>
+
+          <button type="button" class="ink-bottle" data-ink="gold" data-color="#d4a638" aria-checked="false" role="radio" aria-label="Burnished Gold ink">
+            <svg viewBox="0 0 64 76" class="bottle-svg" aria-hidden="true">
+              <rect x="23" y="6" width="18" height="10" rx="2" fill="#9a6b3d" stroke="#4a2e14" stroke-width="1.2"/>
+              <rect x="21" y="15" width="22" height="6" rx="2" fill="#f0d388" stroke="#6d4e18" stroke-width="1.2"/>
+              <path d="M22 21 L12 33 C10 36, 10 42, 10 50 L10 62 C10 67, 14 70, 20 70 L44 70 C50 70, 54 67, 54 62 L54 50 C54 42, 54 36, 52 33 L42 21 Z" fill="rgba(255,250,240,0.16)" stroke="rgba(255,235,205,0.45)" stroke-width="1.4"/>
+              <path d="M13 42 C24 39, 40 44, 51 41 L51 62 C51 65, 48 67, 44 67 L20 67 C16 67, 13 65, 13 62 Z" fill="#d4a638"/>
+              <path d="M16 36 L16 60" stroke="rgba(255,255,255,0.48)" stroke-width="2.5" stroke-linecap="round"/>
+              <rect x="19" y="48" width="26" height="14" rx="2" fill="#efe2c4" stroke="#9e8458" stroke-width="0.9"/>
+              <line x1="23" y1="53" x2="41" y2="53" stroke="#8b6515" stroke-width="1.2"/>
+              <line x1="25" y1="57" x2="39" y2="57" stroke="#8b6515" stroke-width="1"/>
+            </svg>
+            <span class="ink-name">Gold</span>
+          </button>
+
+          <button type="button" class="ink-bottle" data-ink="verdigris" data-color="#275342" aria-checked="false" role="radio" aria-label="Forest Verdigris ink">
+            <svg viewBox="0 0 64 76" class="bottle-svg" aria-hidden="true">
+              <rect x="23" y="6" width="18" height="10" rx="2" fill="#9a6b3d" stroke="#4a2e14" stroke-width="1.2"/>
+              <rect x="21" y="15" width="22" height="6" rx="2" fill="#d8b878" stroke="#5b3f16" stroke-width="1.2"/>
+              <path d="M22 21 L12 33 C10 36, 10 42, 10 50 L10 62 C10 67, 14 70, 20 70 L44 70 C50 70, 54 67, 54 62 L54 50 C54 42, 54 36, 52 33 L42 21 Z" fill="rgba(255,250,240,0.16)" stroke="rgba(255,235,205,0.45)" stroke-width="1.4"/>
+              <path d="M13 42 C24 44, 40 39, 51 42 L51 62 C51 65, 48 67, 44 67 L20 67 C16 67, 13 65, 13 62 Z" fill="#275342"/>
+              <path d="M16 36 L16 60" stroke="rgba(255,255,255,0.38)" stroke-width="2.5" stroke-linecap="round"/>
+              <rect x="19" y="48" width="26" height="14" rx="2" fill="#efe2c4" stroke="#9e8458" stroke-width="0.9"/>
+              <line x1="23" y1="53" x2="41" y2="53" stroke="#1b3c2f" stroke-width="1.2"/>
+              <line x1="25" y1="57" x2="39" y2="57" stroke="#1b3c2f" stroke-width="1"/>
+            </svg>
+            <span class="ink-name">Verdigris</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Centerpiece: 2D Parchment Sheet -->
+      <main class="parchment-stage" id="parchment-stage">
+        <div class="parchment-desk-mat">
+          <div class="parchment-sheet" id="parchment-sheet">
+            <canvas id="paper-canvas" class="sheet-canvas" aria-hidden="true"></canvas>
+            <canvas id="guides-canvas" class="sheet-canvas" aria-hidden="true"></canvas>
+            <canvas id="ink-canvas" class="sheet-canvas ink-interactive" role="img" aria-label="2D Parchment Calligraphy Canvas. Draw with mouse, touch, or stylus."></canvas>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Shelf: Calligraphy Equipment & Nib Tuning -->
+      <aside class="equipment-shelf" aria-label="Calligraphy Equipment">
+        <h2 class="tray-heading">Instruments</h2>
+        <div class="pen-rack" role="radiogroup" aria-label="Select calligraphy instrument">
+          <button type="button" class="pen-tool is-selected" data-tool="broad" aria-checked="true" role="radio" aria-label="Broad-edge steel nib">
+            <svg viewBox="0 0 120 26" class="pen-svg" aria-hidden="true">
+              <path d="M6 13 L26 8 L30 13 L26 18 Z" fill="#d9c08a" stroke="#6b5125" stroke-width="1"/>
+              <line x1="6" y1="13" x2="21" y2="13" stroke="#4a3515" stroke-width="1"/>
+              <circle cx="21" cy="13" r="1.4" fill="#4a3515"/>
+              <rect x="29" y="9" width="12" height="8" rx="1" fill="#c9a55a"/>
+              <path d="M41 9 L112 10.5 C116 10.8, 116 15.2, 112 15.5 L41 17 Z" fill="#6b341e" stroke="#36180c" stroke-width="1"/>
+            </svg>
+            <span class="pen-meta">
+              <span class="pen-name">Broad Nib</span>
+              <span class="pen-desc">Chisel Gothic &amp; Italic</span>
+            </span>
+          </button>
+
+          <button type="button" class="pen-tool" data-tool="pointed" aria-checked="false" role="radio" aria-label="Pointed copperplate nib">
+            <svg viewBox="0 0 120 26" class="pen-svg" aria-hidden="true">
+              <path d="M4 13 L26 9.5 L29 13 L26 16.5 Z" fill="#e5d9be" stroke="#5e523c" stroke-width="1"/>
+              <line x1="4" y1="13" x2="19" y2="13" stroke="#362f23" stroke-width="0.9"/>
+              <rect x="28" y="9.5" width="11" height="7" rx="1" fill="#b89858"/>
+              <path d="M39 9.5 L112 11 C116 11.3, 116 14.7, 112 15 L39 16.5 Z" fill="#2b211b" stroke="#140e0b" stroke-width="1"/>
+            </svg>
+            <span class="pen-meta">
+              <span class="pen-name">Copperplate</span>
+              <span class="pen-desc">Flexible hairline swell</span>
+            </span>
+          </button>
+
+          <button type="button" class="pen-tool" data-tool="qalam" aria-checked="false" role="radio" aria-label="Bamboo reed qalam">
+            <svg viewBox="0 0 120 26" class="pen-svg" aria-hidden="true">
+              <path d="M8 10 L28 8 L30 18 L12 16 Z" fill="#d9b578" stroke="#6f4f23" stroke-width="1"/>
+              <line x1="10" y1="13" x2="22" y2="13" stroke="#5a3b14" stroke-width="1"/>
+              <path d="M29 8 L112 9 C116 9.5, 116 16.5, 112 17 L29 18 Z" fill="#c79b57" stroke="#6f4f23" stroke-width="1"/>
+              <line x1="65" y1="8.5" x2="65" y2="17.5" stroke="#8c632d" stroke-width="2"/>
+            </svg>
+            <span class="pen-meta">
+              <span class="pen-name">Reed Qalam</span>
+              <span class="pen-desc">Organic carved bamboo</span>
+            </span>
+          </button>
+
+          <button type="button" class="pen-tool" data-tool="brush" aria-checked="false" role="radio" aria-label="Kolinsky sable brush">
+            <svg viewBox="0 0 120 26" class="pen-svg" aria-hidden="true">
+              <path d="M4 13 C12 9, 20 8.5, 28 9.5 L28 16.5 C20 17.5, 12 17, 4 13 Z" fill="#4f3322" stroke="#28160c" stroke-width="0.9"/>
+              <rect x="28" y="9" width="14" height="8" rx="1" fill="#d2b676" stroke="#6e5624" stroke-width="0.9"/>
+              <path d="M42 9.2 L113 11.2 C116 11.5, 116 14.5, 113 14.8 L42 16.8 Z" fill="#8b261d" stroke="#44100b" stroke-width="1"/>
+            </svg>
+            <span class="pen-meta">
+              <span class="pen-name">Sable Brush</span>
+              <span class="pen-desc">Soft tapered wash</span>
+            </span>
+          </button>
+
+          <button type="button" class="pen-tool" data-tool="ruling" aria-checked="false" role="radio" aria-label="Brass ruling pen">
+            <svg viewBox="0 0 120 26" class="pen-svg" aria-hidden="true">
+              <path d="M6 13 L30 10 L30 16 Z" fill="#d8b878" stroke="#685020" stroke-width="1"/>
+              <circle cx="23" cy="13" r="2.2" fill="#9a722a"/>
+              <path d="M30 10 L112 11.2 C115 11.5, 115 14.5, 112 14.8 L30 16 Z" fill="#3a454d" stroke="#1b2228" stroke-width="1"/>
+            </svg>
+            <span class="pen-meta">
+              <span class="pen-name">Ruling Pen</span>
+              <span class="pen-desc">Crisp borders &amp; flourishes</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="tuning-panel">
+          <div class="slider-row">
+            <label for="nib-size">Nib Width <span id="nib-size-val">14px</span></label>
+            <input id="nib-size" type="range" min="3" max="36" value="14">
+          </div>
+          <div class="slider-row">
+            <label for="nib-angle">Nib Angle <span id="nib-angle-val">40°</span></label>
+            <input id="nib-angle" type="range" min="0" max="90" value="40">
+          </div>
+          <div class="slider-row">
+            <label for="ink-flow">Ink Flow <span id="ink-flow-val">92%</span></label>
+            <input id="ink-flow" type="range" min="30" max="100" value="92">
+          </div>
+          <div class="guide-row">
+            <label for="guide-select">Guides</label>
+            <select id="guide-select" class="studio-select">
+              <option value="none">Blank Sheet</option>
+              <option value="ruled" selected>Ruled Lines</option>
+              <option value="slant">55° Copperplate</option>
+              <option value="frame">Manuscript Frame</option>
+            </select>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Polite Screen-Reader Status Announcer -->
+  <div id="studio-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script defer src="studio.js"></script>
+</body>
+</html>

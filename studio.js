@@ -1,0 +1,609 @@
+(() => {
+  'use strict';
+
+  const PAPER_PRESETS = {
+    vellum: {
+      base: '#f2e5cb',
+      mid: '#ebd9b5',
+      edge: '#c8ab7b',
+      speck: 'rgba(122, 86, 44, 0.08)',
+      guide: 'rgba(110, 78, 42, 0.22)'
+    },
+    cotton: {
+      base: '#faf6ee',
+      mid: '#f3ede0',
+      edge: '#d6ccb8',
+      speck: 'rgba(130, 120, 102, 0.06)',
+      guide: 'rgba(95, 92, 86, 0.2)'
+    },
+    sepia: {
+      base: '#e4c794',
+      mid: '#d7b479',
+      edge: '#a67b42',
+      speck: 'rgba(92, 54, 18, 0.1)',
+      guide: 'rgba(84, 48, 16, 0.25)'
+    },
+    charcoal: {
+      base: '#252321',
+      mid: '#1e1c1a',
+      edge: '#11100f',
+      speck: 'rgba(255, 238, 204, 0.05)',
+      guide: 'rgba(223, 180, 98, 0.26)'
+    }
+  };
+
+  const state = {
+    paper: 'vellum',
+    bg: 'scriptorium',
+    inkColor: '#3b2314',
+    inkName: 'Walnut',
+    tool: 'broad',
+    nibSize: 14,
+    nibAngle: 40,
+    inkFlow: 0.92,
+    guides: 'ruled',
+    warmthOn: true,
+    isDrawing: false,
+    lastPoint: null,
+    lastWidth: 4,
+    history: [],
+    historyIndex: -1,
+    maxHistory: 30
+  };
+
+  const sheetEl = document.getElementById('parchment-sheet');
+  const paperCanvas = document.getElementById('paper-canvas');
+  const guidesCanvas = document.getElementById('guides-canvas');
+  const inkCanvas = document.getElementById('ink-canvas');
+  const ambientCanvas = document.getElementById('ambient-canvas');
+  const statusEl = document.getElementById('studio-status');
+
+  const paperCtx = paperCanvas.getContext('2d');
+  const guidesCtx = guidesCanvas.getContext('2d');
+  const inkCtx = inkCanvas.getContext('2d');
+  const ambientCtx = ambientCanvas.getContext('2d');
+
+  function announce(msg) {
+    statusEl.textContent = '';
+    requestAnimationFrame(() => {
+      statusEl.textContent = msg;
+    });
+  }
+
+  /* ------------------------------------------------------------------
+   * 1. Canvas Sizing & High-DPI Setup
+   * ------------------------------------------------------------------ */
+  function resizeStudioCanvases() {
+    const rect = sheetEl.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(300, Math.floor(rect.width));
+    const h = Math.max(240, Math.floor(rect.height));
+
+    // Preserve existing ink drawing across resize
+    let savedInk = null;
+    if (inkCanvas.width > 0 && inkCanvas.height > 0) {
+      savedInk = document.createElement('canvas');
+      savedInk.width = inkCanvas.width;
+      savedInk.height = inkCanvas.height;
+      savedInk.getContext('2d').drawImage(inkCanvas, 0, 0);
+    }
+
+    [paperCanvas, guidesCanvas, inkCanvas].forEach((canvas) => {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
+
+    renderPaperTexture(w, h);
+    renderGuides(w, h);
+
+    if (savedInk) {
+      inkCtx.drawImage(savedInk, 0, 0, w, h);
+    } else if (state.history.length === 0) {
+      saveHistorySnapshot();
+    }
+
+    resizeAmbientCanvas();
+  }
+
+  /* ------------------------------------------------------------------
+   * 2. Procedural Parchment Texture & Guide Lines
+   * ------------------------------------------------------------------ */
+  function renderPaperTexture(w, h) {
+    const preset = PAPER_PRESETS[state.paper];
+    const grad = paperCtx.createRadialGradient(
+      w * 0.48,
+      h * 0.44,
+      Math.min(w, h) * 0.12,
+      w * 0.5,
+      h * 0.5,
+      Math.max(w, h) * 0.72
+    );
+    grad.addColorStop(0, preset.base);
+    grad.addColorStop(0.68, preset.mid);
+    grad.addColorStop(1, preset.edge);
+
+    paperCtx.fillStyle = grad;
+    paperCtx.fillRect(0, 0, w, h);
+
+    // Organic vellum fibers & subtle aged specks
+    paperCtx.fillStyle = preset.speck;
+    const speckCount = Math.floor((w * h) / 420);
+    for (let i = 0; i < speckCount; i++) {
+      const x = ((i * 7919) % 1000) / 1000 * w;
+      const y = ((i * 104729) % 1000) / 1000 * h;
+      const r = (i % 3 === 0) ? 1.4 : 0.8;
+      paperCtx.fillRect(x, y, r, r);
+    }
+
+    // Fine diagonal paper fibers
+    paperCtx.strokeStyle = preset.speck;
+    paperCtx.lineWidth = 0.7;
+    paperCtx.beginPath();
+    for (let i = 0; i < 160; i++) {
+      const fx = ((i * 3571) % 1000) / 1000 * w;
+      const fy = ((i * 6133) % 1000) / 1000 * h;
+      const len = 8 + (i % 14);
+      const ang = (i % 180) * (Math.PI / 180);
+      paperCtx.moveTo(fx, fy);
+      paperCtx.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+    }
+    paperCtx.stroke();
+  }
+
+  function renderGuides(w, h) {
+    guidesCtx.clearRect(0, 0, w, h);
+    if (state.guides === 'none') return;
+
+    const preset = PAPER_PRESETS[state.paper];
+    guidesCtx.save();
+    guidesCtx.strokeStyle = preset.guide;
+    guidesCtx.lineWidth = 1;
+
+    if (state.guides === 'ruled' || state.guides === 'slant') {
+      const lineGap = 48;
+      const marginX = 44;
+      for (let y = 64; y < h - 44; y += lineGap) {
+        // Baseline
+        guidesCtx.beginPath();
+        guidesCtx.moveTo(marginX, y);
+        guidesCtx.lineTo(w - marginX, y);
+        guidesCtx.stroke();
+
+        // Dashed x-height guide
+        guidesCtx.save();
+        guidesCtx.setLineDash([4, 5]);
+        guidesCtx.globalAlpha = 0.55;
+        guidesCtx.beginPath();
+        guidesCtx.moveTo(marginX, y - 18);
+        guidesCtx.lineTo(w - marginX, y - 18);
+        guidesCtx.stroke();
+        guidesCtx.restore();
+      }
+
+      if (state.guides === 'slant') {
+        guidesCtx.save();
+        guidesCtx.globalAlpha = 0.45;
+        const slantRad = (55 * Math.PI) / 180;
+        const dx = h / Math.tan(slantRad);
+        guidesCtx.beginPath();
+        for (let x = -h; x < w + h; x += 42) {
+          guidesCtx.moveTo(x + dx, 28);
+          guidesCtx.lineTo(x, h - 28);
+        }
+        guidesCtx.stroke();
+        guidesCtx.restore();
+      }
+    } else if (state.guides === 'frame') {
+      const pad = 28;
+      guidesCtx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+      guidesCtx.save();
+      guidesCtx.globalAlpha = 0.6;
+      guidesCtx.strokeRect(pad + 6, pad + 6, w - (pad + 6) * 2, h - (pad + 6) * 2);
+      guidesCtx.restore();
+    }
+
+    guidesCtx.restore();
+  }
+
+  /* ------------------------------------------------------------------
+   * 3. 2D Calligraphy Nib Physics & Stroke Rendering
+   * ------------------------------------------------------------------ */
+  function getCanvasPoint(e) {
+    const rect = inkCanvas.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+      pressure: e.pressure && e.pressure > 0 ? e.pressure : 0.5,
+      time: e.timeStamp || performance.now()
+    };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean, 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function drawChiselSegment(p0, p1, nibWidth, angleDeg, alpha, organicGrain) {
+    const rad = (angleDeg * Math.PI) / 180;
+    const half = nibWidth * 0.5;
+    const ox = Math.cos(rad) * half;
+    const oy = Math.sin(rad) * half;
+
+    inkCtx.save();
+    inkCtx.fillStyle = hexToRgba(state.inkColor, alpha);
+    inkCtx.beginPath();
+    inkCtx.moveTo(p0.x - ox, p0.y - oy);
+    inkCtx.lineTo(p0.x + ox, p0.y + oy);
+    inkCtx.lineTo(p1.x + ox, p1.y + oy);
+    inkCtx.lineTo(p1.x - ox, p1.y - oy);
+    inkCtx.closePath();
+    inkCtx.fill();
+
+    if (organicGrain) {
+      inkCtx.strokeStyle = hexToRgba(state.inkColor, alpha * 0.45);
+      inkCtx.lineWidth = 1;
+      inkCtx.beginPath();
+      inkCtx.moveTo(p0.x - ox * 0.85, p0.y - oy * 0.85);
+      inkCtx.lineTo(p1.x - ox * 0.85, p1.y - oy * 0.85);
+      inkCtx.stroke();
+    }
+    inkCtx.restore();
+  }
+
+  function drawVariableRoundSegment(p0, p1, targetWidth, alpha, softEdge) {
+    const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    const steps = Math.max(1, Math.ceil(dist / 1.5));
+    const startW = state.lastWidth;
+
+    inkCtx.save();
+    inkCtx.fillStyle = hexToRgba(state.inkColor, alpha);
+    if (softEdge) {
+      inkCtx.shadowColor = hexToRgba(state.inkColor, alpha * 0.35);
+      inkCtx.shadowBlur = Math.max(1, targetWidth * 0.25);
+    }
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = p0.x + (p1.x - p0.x) * t;
+      const y = p0.y + (p1.y - p0.y) * t;
+      const r = (startW + (targetWidth - startW) * t) * 0.5;
+      inkCtx.beginPath();
+      inkCtx.arc(x, y, Math.max(0.45, r), 0, Math.PI * 2);
+      inkCtx.fill();
+    }
+    inkCtx.restore();
+    state.lastWidth = targetWidth;
+  }
+
+  function renderStrokeSegment(p0, p1) {
+    const dt = Math.max(1, p1.time - p0.time);
+    const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    const velocity = dist / dt; // px per ms
+    const dy = p1.y - p0.y;
+    const flow = state.inkFlow;
+
+    switch (state.tool) {
+      case 'broad': {
+        drawChiselSegment(p0, p1, state.nibSize, state.nibAngle, flow, false);
+        break;
+      }
+      case 'qalam': {
+        const qalamAlpha = Math.max(0.28, flow * (0.95 - Math.min(0.22, velocity * 0.08)));
+        drawChiselSegment(p0, p1, state.nibSize * 1.1, state.nibAngle, qalamAlpha, true);
+        break;
+      }
+      case 'pointed': {
+        // Hairline on upstrokes, lush swell on downstrokes & pressure
+        const downBias = dy > 0 ? 1 : 0.32;
+        const speedFactor = Math.max(0.2, 1 - Math.min(0.75, velocity * 0.28));
+        const pressureFactor = p1.pressure !== 0.5 ? p1.pressure * 1.45 : 0.85;
+        const width = Math.max(0.9, state.nibSize * 0.72 * downBias * speedFactor * pressureFactor);
+        drawVariableRoundSegment(p0, p1, width, flow, false);
+        break;
+      }
+      case 'brush': {
+        const speedFactor = Math.max(0.28, 1 - Math.min(0.65, velocity * 0.22));
+        const pressureFactor = p1.pressure !== 0.5 ? p1.pressure * 1.5 : 0.9;
+        const width = Math.max(1.6, state.nibSize * 1.05 * speedFactor * pressureFactor);
+        drawVariableRoundSegment(p0, p1, width, flow * 0.86, true);
+        break;
+      }
+      case 'ruling': {
+        const width = Math.max(1.1, state.nibSize * 0.22);
+        drawVariableRoundSegment(p0, p1, width, flow, false);
+        break;
+      }
+    }
+  }
+
+  function onPointerDown(e) {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    inkCanvas.setPointerCapture(e.pointerId);
+    const pt = getCanvasPoint(e);
+    state.isDrawing = true;
+    state.lastPoint = pt;
+    state.lastWidth = state.tool === 'ruling' ? Math.max(1.1, state.nibSize * 0.22) : Math.max(1.4, state.nibSize * 0.35);
+    renderStrokeSegment(pt, { ...pt, x: pt.x + 0.1, y: pt.y + 0.1, time: pt.time + 1 });
+  }
+
+  function onPointerMove(e) {
+    if (!state.isDrawing || !state.lastPoint) return;
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of events) {
+      const pt = getCanvasPoint(ev);
+      renderStrokeSegment(state.lastPoint, pt);
+      state.lastPoint = pt;
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!state.isDrawing) return;
+    state.isDrawing = false;
+    state.lastPoint = null;
+    if (inkCanvas.hasPointerCapture(e.pointerId)) {
+      inkCanvas.releasePointerCapture(e.pointerId);
+    }
+    saveHistorySnapshot();
+  }
+
+  /* ------------------------------------------------------------------
+   * 4. Undo / Redo, Clear & PNG Export
+   * ------------------------------------------------------------------ */
+  function saveHistorySnapshot() {
+    const dataUrl = inkCanvas.toDataURL('image/png');
+    if (state.historyIndex < state.history.length - 1) {
+      state.history = state.history.slice(0, state.historyIndex + 1);
+    }
+    state.history.push(dataUrl);
+    if (state.history.length > state.maxHistory) {
+      state.history.shift();
+    }
+    state.historyIndex = state.history.length - 1;
+  }
+
+  function restoreHistorySnapshot(index) {
+    if (index < 0 || index >= state.history.length) return;
+    const img = new Image();
+    img.onload = () => {
+      const rect = sheetEl.getBoundingClientRect();
+      inkCtx.clearRect(0, 0, rect.width, rect.height);
+      inkCtx.drawImage(img, 0, 0, rect.width, rect.height);
+    };
+    img.src = state.history[index];
+    state.historyIndex = index;
+  }
+
+  function undoStroke() {
+    if (state.historyIndex > 0) {
+      restoreHistorySnapshot(state.historyIndex - 1);
+      announce('Undid last stroke');
+    }
+  }
+
+  function redoStroke() {
+    if (state.historyIndex < state.history.length - 1) {
+      restoreHistorySnapshot(state.historyIndex + 1);
+      announce('Redid stroke');
+    }
+  }
+
+  function clearParchment() {
+    const rect = sheetEl.getBoundingClientRect();
+    inkCtx.clearRect(0, 0, rect.width, rect.height);
+    saveHistorySnapshot();
+    announce('Fresh parchment sheet prepared');
+  }
+
+  function exportArtworkPng() {
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = paperCanvas.width;
+    exportCanvas.height = paperCanvas.height;
+    const ctx = exportCanvas.getContext('2d');
+    ctx.drawImage(paperCanvas, 0, 0);
+    ctx.drawImage(inkCanvas, 0, 0);
+
+    const link = document.createElement('a');
+    link.download = `parchment-studio-${Date.now()}.png`;
+    link.href = exportCanvas.toDataURL('image/png');
+    link.click();
+    announce('Saved calligraphy artwork as PNG');
+  }
+
+  /* ------------------------------------------------------------------
+   * 5. Ambient Warm Dust Motes (Respects Reduced Motion & Visibility)
+   * ------------------------------------------------------------------ */
+  const dustMotes = Array.from({ length: 28 }, (_, i) => ({
+    x: ((i * 73) % 100) / 100,
+    y: ((i * 41) % 100) / 100,
+    r: 0.9 + (i % 3) * 0.6,
+    vx: 0.00004 + (i % 5) * 0.000015,
+    vy: -0.00003 - (i % 4) * 0.000012,
+    alpha: 0.14 + (i % 4) * 0.08
+  }));
+
+  let ambientRaf = null;
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function resizeAmbientCanvas() {
+    ambientCanvas.width = window.innerWidth;
+    ambientCanvas.height = window.innerHeight;
+  }
+
+  function stepAmbient() {
+    if (document.hidden || prefersReducedMotion.matches || !state.warmthOn) {
+      ambientCtx.clearRect(0, 0, ambientCanvas.width, ambientCanvas.height);
+      ambientRaf = null;
+      return;
+    }
+
+    const w = ambientCanvas.width;
+    const h = ambientCanvas.height;
+    ambientCtx.clearRect(0, 0, w, h);
+
+    for (const m of dustMotes) {
+      m.x = (m.x + m.vx + 1) % 1;
+      m.y = (m.y + m.vy + 1) % 1;
+      ambientCtx.fillStyle = `rgba(255, 214, 138, ${m.alpha})`;
+      ambientCtx.beginPath();
+      ambientCtx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
+      ambientCtx.fill();
+    }
+
+    ambientRaf = requestAnimationFrame(stepAmbient);
+  }
+
+  function syncAmbientLoop() {
+    if (!document.hidden && !prefersReducedMotion.matches && state.warmthOn) {
+      if (!ambientRaf) {
+        ambientRaf = requestAnimationFrame(stepAmbient);
+      }
+    } else if (ambientRaf) {
+      cancelAnimationFrame(ambientRaf);
+      ambientRaf = null;
+      ambientCtx.clearRect(0, 0, ambientCanvas.width, ambientCanvas.height);
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * 6. UI Bindings
+   * ------------------------------------------------------------------ */
+  function bindControls() {
+    // Artistic Background Switcher
+    document.querySelectorAll('[data-bg-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.bg = btn.dataset.bgBtn;
+        document.body.dataset.bg = state.bg;
+        document.querySelectorAll('[data-bg-btn]').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        announce(`Studio atmosphere changed to ${btn.textContent}`);
+      });
+    });
+
+    // Parchment Paper Switcher
+    document.querySelectorAll('[data-paper-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.paper = btn.dataset.paperBtn;
+        document.body.dataset.paper = state.paper;
+        document.querySelectorAll('[data-paper-btn]').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        const rect = sheetEl.getBoundingClientRect();
+        renderPaperTexture(rect.width, rect.height);
+        renderGuides(rect.width, rect.height);
+        announce(`Parchment changed to ${btn.textContent}`);
+      });
+    });
+
+    // Ink Bottles
+    document.querySelectorAll('.ink-bottle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.inkColor = btn.dataset.color;
+        state.inkName = btn.querySelector('.ink-name').textContent;
+        document.querySelectorAll('.ink-bottle').forEach((b) => {
+          const selected = b === btn;
+          b.classList.toggle('is-selected', selected);
+          b.setAttribute('aria-checked', String(selected));
+        });
+        announce(`Dipped pen in ${state.inkName} ink`);
+      });
+    });
+
+    // Calligraphy Equipment
+    document.querySelectorAll('.pen-tool').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.tool = btn.dataset.tool;
+        const name = btn.querySelector('.pen-name').textContent;
+        document.querySelectorAll('.pen-tool').forEach((b) => {
+          const selected = b === btn;
+          b.classList.toggle('is-selected', selected);
+          b.setAttribute('aria-checked', String(selected));
+        });
+        announce(`Selected ${name}`);
+      });
+    });
+
+    // Sliders & Guides
+    const nibSizeInput = document.getElementById('nib-size');
+    const nibSizeVal = document.getElementById('nib-size-val');
+    nibSizeInput.addEventListener('input', () => {
+      state.nibSize = Number(nibSizeInput.value);
+      nibSizeVal.textContent = `${state.nibSize}px`;
+    });
+
+    const nibAngleInput = document.getElementById('nib-angle');
+    const nibAngleVal = document.getElementById('nib-angle-val');
+    nibAngleInput.addEventListener('input', () => {
+      state.nibAngle = Number(nibAngleInput.value);
+      nibAngleVal.textContent = `${state.nibAngle}°`;
+    });
+
+    const inkFlowInput = document.getElementById('ink-flow');
+    const inkFlowVal = document.getElementById('ink-flow-val');
+    inkFlowInput.addEventListener('input', () => {
+      state.inkFlow = Number(inkFlowInput.value) / 100;
+      inkFlowVal.textContent = `${inkFlowInput.value}%`;
+    });
+
+    const guideSelect = document.getElementById('guide-select');
+    guideSelect.addEventListener('change', () => {
+      state.guides = guideSelect.value;
+      const rect = sheetEl.getBoundingClientRect();
+      renderGuides(rect.width, rect.height);
+      announce(`Guide lines set to ${guideSelect.options[guideSelect.selectedIndex].text}`);
+    });
+
+    // Top Action Buttons
+    const candleBtn = document.getElementById('btn-candle-toggle');
+    candleBtn.addEventListener('click', () => {
+      state.warmthOn = !state.warmthOn;
+      candleBtn.classList.toggle('is-active', state.warmthOn);
+      candleBtn.setAttribute('aria-pressed', String(state.warmthOn));
+      document.documentElement.style.setProperty('--candle-opacity', state.warmthOn ? '1' : '0.15');
+      syncAmbientLoop();
+      announce(state.warmthOn ? 'Warm candlelight enabled' : 'Warm candlelight dimmed');
+    });
+
+    document.getElementById('btn-undo').addEventListener('click', undoStroke);
+    document.getElementById('btn-redo').addEventListener('click', redoStroke);
+    document.getElementById('btn-clear').addEventListener('click', clearParchment);
+    document.getElementById('btn-export').addEventListener('click', exportArtworkPng);
+
+    // Canvas Pointer Events
+    inkCanvas.addEventListener('pointerdown', onPointerDown);
+    inkCanvas.addEventListener('pointermove', onPointerMove);
+    inkCanvas.addEventListener('pointerup', onPointerUp);
+    inkCanvas.addEventListener('pointercancel', onPointerUp);
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redoStroke();
+        else undoStroke();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redoStroke();
+      }
+    });
+
+    window.addEventListener('resize', resizeStudioCanvases);
+    document.addEventListener('visibilitychange', syncAmbientLoop);
+    prefersReducedMotion.addEventListener('change', syncAmbientLoop);
+  }
+
+  // Initialize Studio
+  bindControls();
+  resizeStudioCanvases();
+  syncAmbientLoop();
+})();
