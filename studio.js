@@ -92,7 +92,7 @@
 
   const LEVELS = [
     { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false, spillCount: 0, spillSpeed: 0, splitLanes: false },
-    { id: 2, name: 'Nocturnal', targets: [1, 2, 3, 4], blades: 12, timeLimit: 95, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65, driftSpeed: 0.014, requireSequence: true, spillCount: 2, spillSpeed: 0.09, splitLanes: true },
+    { id: 2, name: 'Nocturnal', targets: [1, 2, 3, 4, 6, 7], blades: 12, timeLimit: 68, lockDist: 18, minFit: 0.70, maxFit: 1.52, minFocus: 0.72, driftSpeed: 0.016, requireSequence: true, spillCount: 2, spillSpeed: 0.11, splitLanes: true },
     { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 72, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78, driftSpeed: 0.022, requireSequence: true, spillCount: 3, spillSpeed: 0.13, splitLanes: false },
     { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 65, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true, spillCount: 4, spillSpeed: 0.17, splitLanes: false },
     { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 60, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.90, driftSpeed: 0.042, requireSequence: true, spillCount: 5, spillSpeed: 0.21, splitLanes: false }
@@ -308,12 +308,21 @@
       guidesCtx.restore();
     }
 
-    // Phase 14: Split-Lane Environment Overlay (Level 2: Nocturnal)
+    // Phase 14 & 15: Split-Lane Environment Overlay with Active Lane Highlight
     const activeLevel = LEVELS[game.levelIndex];
     if (game.state !== GAME_STATES.MENU && activeLevel && activeLevel.splitLanes) {
       const midX = w * 0.5;
       const isDark = state.paper === 'charcoal';
+      const expectedIdx = activeLevel.requireSequence
+        ? activeLevel.targets[player.capturedTargets.size]
+        : state.aperture.targetIndex;
+      const expectedTarget = TARGETS[expectedIdx];
+      const leftActive = !expectedTarget || expectedTarget.baseX < 0.5;
+
       const seamColor = isDark ? 'rgba(223, 180, 98, 0.52)' : 'rgba(110, 72, 32, 0.45)';
+      const activeLaneStroke = isDark ? 'rgba(255, 214, 110, 0.85)' : 'rgba(168, 92, 22, 0.78)';
+      const idleLaneStroke = isDark ? 'rgba(223, 180, 98, 0.2)' : 'rgba(110, 72, 32, 0.18)';
+
       guidesCtx.save();
       guidesCtx.strokeStyle = seamColor;
       guidesCtx.lineWidth = 2;
@@ -322,17 +331,22 @@
       guidesCtx.lineTo(midX, h - 24);
       guidesCtx.stroke();
 
-      guidesCtx.lineWidth = 1;
       guidesCtx.setLineDash([5, 5]);
+      guidesCtx.strokeStyle = leftActive ? activeLaneStroke : idleLaneStroke;
+      guidesCtx.lineWidth = leftActive ? 2 : 1;
       guidesCtx.strokeRect(24, 24, midX - 36, h - 48);
+
+      guidesCtx.strokeStyle = !leftActive ? activeLaneStroke : idleLaneStroke;
+      guidesCtx.lineWidth = !leftActive ? 2 : 1;
       guidesCtx.strokeRect(midX + 12, 24, midX - 36, h - 48);
       guidesCtx.setLineDash([]);
 
-      guidesCtx.fillStyle = isDark ? 'rgba(223, 180, 98, 0.72)' : 'rgba(84, 52, 22, 0.65)';
       guidesCtx.font = '600 11px Cinzel, Georgia, serif';
       guidesCtx.textAlign = 'center';
-      guidesCtx.fillText('LANE I · WEST FOLIO', midX * 0.5, 42);
-      guidesCtx.fillText('LANE II · EAST FOLIO', midX + midX * 0.5, 42);
+      guidesCtx.fillStyle = leftActive ? activeLaneStroke : idleLaneStroke;
+      guidesCtx.fillText(leftActive ? '▶ LANE I · WEST FOLIO' : 'LANE I · WEST FOLIO', midX * 0.5, 42);
+      guidesCtx.fillStyle = !leftActive ? activeLaneStroke : idleLaneStroke;
+      guidesCtx.fillText(!leftActive ? '▶ LANE II · EAST FOLIO' : 'LANE II · EAST FOLIO', midX + midX * 0.5, 42);
       guidesCtx.restore();
     }
 
@@ -1480,6 +1494,7 @@
       const t = TARGETS[state.aperture.targetIndex];
       targetReadout.textContent = `Target ${state.aperture.targetIndex + 1}/${len} · ${t.name}`;
       const rect = sheetEl.getBoundingClientRect();
+      renderGuides(rect.width, rect.height);
       renderTargets(rect.width, rect.height);
       redrawAperture();
       updateGameHud();
@@ -1736,6 +1751,11 @@
         if (isCorrectTarget && collision.isLocked && accepted) {
           if (collision.sharpnessClass === 'SHARP') player.sharpHits += 1;
           else player.softHits += 1;
+
+          if (level.splitLanes) {
+            player.score += 40;
+            player.levelScore += 40;
+          }
 
           player.capturedTargets.add(state.aperture.targetIndex);
           game.illumination = Math.min(1.0, game.illumination + 0.10);
