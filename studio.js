@@ -72,14 +72,14 @@
   };
 
   const TARGETS = [
-    { id: 'crest', name: 'Crest', x: 0.50, y: 0.50, scale: 1.15, reqFocus: 0.50 },
-    { id: 'botanical', name: 'Botanical', x: 0.24, y: 0.30, scale: 0.92, reqFocus: 0.60 },
-    { id: 'owl', name: 'Owl', x: 0.76, y: 0.32, scale: 0.96, reqFocus: 0.68 },
-    { id: 'astrolabe', name: 'Astrolabe', x: 0.28, y: 0.70, scale: 0.85, reqFocus: 0.76 },
-    { id: 'quill', name: 'Quill Seal', x: 0.74, y: 0.68, scale: 0.82, reqFocus: 0.80 },
-    { id: 'griffin', name: 'Griffin', x: 0.50, y: 0.24, scale: 0.72, reqFocus: 0.84 },
-    { id: 'ginkgo', name: 'Ginkgo', x: 0.18, y: 0.52, scale: 0.66, reqFocus: 0.88 },
-    { id: 'hourglass', name: 'Hourglass', x: 0.82, y: 0.52, scale: 0.62, reqFocus: 0.92 }
+    { id: 'crest', name: 'Crest', x: 0.50, y: 0.50, baseX: 0.50, baseY: 0.50, scale: 1.15, reqFocus: 0.50 },
+    { id: 'botanical', name: 'Botanical', x: 0.24, y: 0.30, baseX: 0.24, baseY: 0.30, scale: 0.92, reqFocus: 0.60 },
+    { id: 'owl', name: 'Owl', x: 0.76, y: 0.32, baseX: 0.76, baseY: 0.32, scale: 0.96, reqFocus: 0.68 },
+    { id: 'astrolabe', name: 'Astrolabe', x: 0.28, y: 0.70, baseX: 0.28, baseY: 0.70, scale: 0.85, reqFocus: 0.76 },
+    { id: 'quill', name: 'Quill Seal', x: 0.74, y: 0.68, baseX: 0.74, baseY: 0.68, scale: 0.82, reqFocus: 0.80 },
+    { id: 'griffin', name: 'Griffin', x: 0.50, y: 0.24, baseX: 0.50, baseY: 0.24, scale: 0.72, reqFocus: 0.84 },
+    { id: 'ginkgo', name: 'Ginkgo', x: 0.18, y: 0.52, baseX: 0.18, baseY: 0.52, scale: 0.66, reqFocus: 0.88 },
+    { id: 'hourglass', name: 'Hourglass', x: 0.82, y: 0.52, baseX: 0.82, baseY: 0.52, scale: 0.62, reqFocus: 0.92 }
   ];
 
   const GAME_STATES = Object.freeze({
@@ -91,10 +91,11 @@
   });
 
   const LEVELS = [
-    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40 },
-    { id: 2, name: 'Nocturnal', targets: [2, 4, 5], blades: 12, timeLimit: 75, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65 },
-    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 65, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78 },
-    { id: 4, name: 'Illuminator', targets: [0, 5, 6, 7, 3], blades: 16, timeLimit: 60, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86 }
+    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false },
+    { id: 2, name: 'Nocturnal', targets: [2, 4, 5], blades: 12, timeLimit: 85, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65, driftSpeed: 0.012, requireSequence: true },
+    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 72, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78, driftSpeed: 0.022, requireSequence: true },
+    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 65, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true },
+    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 60, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.90, driftSpeed: 0.042, requireSequence: true }
   ];
 
   const PROGRESS_KEY = 'parchment_aperture_progress_v1';
@@ -1261,7 +1262,13 @@
           ? `<strong>Locked onto ${activeTarget.name}!</strong> Press <kbd>Space</kbd> or <strong>Capture</strong>.`
           : `Level 1: Frame <strong>${activeTarget.name}</strong> with <kbd>WASD</kbd>/<kbd>Arrows</kbd> &amp; <kbd>Scroll</kbd>, then press <kbd>Space</kbd>.`;
       } else {
-        objectiveTextEl.innerHTML = `Frame <strong>${activeTarget.name}</strong> cleanly (<kbd>SHARP</kbd>) before illumination fades (${player.capturedTargets.size}/${level.targets.length}).`;
+        const expectedIdx = level.requireSequence
+          ? level.targets[player.capturedTargets.size]
+          : state.aperture.targetIndex;
+        const seqName = TARGETS[expectedIdx]?.name || activeTarget.name;
+        objectiveTextEl.innerHTML = level.requireSequence
+          ? `Sequence (${player.capturedTargets.size + 1}/${level.targets.length}): Capture <strong>${seqName}</strong> (<kbd>SHARP</kbd>)`
+          : `Frame <strong>${activeTarget.name}</strong> cleanly (<kbd>SHARP</kbd>) (${player.capturedTargets.size}/${level.targets.length}).`;
       }
     };
 
@@ -1363,6 +1370,10 @@
         apertureToggleBtn.querySelector('span:last-child').textContent = 'Iris Active';
       }
 
+      TARGETS.forEach((t) => {
+        t.x = t.baseX;
+        t.y = t.baseY;
+      });
       setBladeCount(level.blades);
       if (game.levelIndex === 0) {
         setApertureOpening(0.52);
@@ -1501,7 +1512,14 @@
         const minAccept = game.levelIndex === 0 ? 'SOFT' : 'SHARP';
         const accepted = collision.sharpnessClass === 'SHARP' || (minAccept === 'SOFT' && collision.sharpnessClass === 'SOFT');
 
-        if (level.targets.includes(state.aperture.targetIndex) && collision.isLocked && accepted) {
+        const expectedTargetIdx = level.requireSequence
+          ? level.targets[player.capturedTargets.size]
+          : state.aperture.targetIndex;
+        const isCorrectTarget = level.requireSequence
+          ? state.aperture.targetIndex === expectedTargetIdx
+          : level.targets.includes(state.aperture.targetIndex);
+
+        if (isCorrectTarget && collision.isLocked && accepted) {
           player.capturedTargets.add(state.aperture.targetIndex);
           game.illumination = Math.min(1.0, game.illumination + 0.10);
           game.timeLeft = Math.min(level.timeLimit, game.illumination * level.timeLimit);
@@ -1816,6 +1834,20 @@
 
         if (game.state === GAME_STATES.PLAYING) {
           const level = LEVELS[game.levelIndex];
+          if (level.driftSpeed > 0) {
+            const phase = timestamp * 0.0012;
+            level.targets.forEach((idx, order) => {
+              if (player.capturedTargets.has(idx)) return;
+              const t = TARGETS[idx];
+              const radius = level.driftSpeed * 1.6;
+              t.x = Math.min(0.84, Math.max(0.16, t.baseX + Math.cos(phase + order * 1.7) * radius));
+              t.y = Math.min(0.82, Math.max(0.18, t.baseY + Math.sin(phase * 1.3 + order * 2.1) * radius));
+            });
+            const rect = sheetEl.getBoundingClientRect();
+            renderTargets(rect.width, rect.height);
+            redrawAperture();
+          }
+
           const prevPct = Math.round(game.illumination * 100);
           game.illumination = Math.max(0, game.illumination - dt / level.timeLimit);
           game.timeLeft = game.illumination * level.timeLimit;
