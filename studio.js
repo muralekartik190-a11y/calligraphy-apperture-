@@ -91,11 +91,11 @@
   });
 
   const LEVELS = [
-    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false },
-    { id: 2, name: 'Nocturnal', targets: [2, 4, 5], blades: 12, timeLimit: 85, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65, driftSpeed: 0.012, requireSequence: true },
-    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 72, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78, driftSpeed: 0.022, requireSequence: true },
-    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 65, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true },
-    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 60, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.90, driftSpeed: 0.042, requireSequence: true }
+    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false, spillCount: 0, spillSpeed: 0 },
+    { id: 2, name: 'Nocturnal', targets: [2, 4, 5], blades: 12, timeLimit: 85, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65, driftSpeed: 0.012, requireSequence: true, spillCount: 2, spillSpeed: 0.09 },
+    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 72, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78, driftSpeed: 0.022, requireSequence: true, spillCount: 3, spillSpeed: 0.13 },
+    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 65, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true, spillCount: 4, spillSpeed: 0.17 },
+    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 60, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.90, driftSpeed: 0.042, requireSequence: true, spillCount: 5, spillSpeed: 0.21 }
   ];
 
   const PROGRESS_KEY = 'parchment_aperture_progress_v1';
@@ -119,9 +119,11 @@
     levelIndex: 0,
     timeLeft: LEVELS[0].timeLimit,
     illumination: 1.0,
+    spills: [],
+    spillCooldown: 0,
     lastFrameTime: 0,
     rafId: null,
-    collision: { isColliding: false, isLocked: false, alignmentPct: 0, collisionState: 'out-of-range' }
+    collision: { isColliding: false, isLocked: false, alignmentPct: 0, collisionState: 'out-of-range', obstructed: false }
   };
 
   const player = {
@@ -140,6 +142,7 @@
   const paperCanvas = document.getElementById('paper-canvas');
   const guidesCanvas = document.getElementById('guides-canvas');
   const targetsCanvas = document.getElementById('targets-canvas');
+  const spillsCanvas = document.getElementById('spills-canvas');
   const inkCanvas = document.getElementById('ink-canvas');
   const apertureCanvas = document.getElementById('aperture-canvas');
   const ambientCanvas = document.getElementById('ambient-canvas');
@@ -148,6 +151,7 @@
   const paperCtx = paperCanvas.getContext('2d');
   const guidesCtx = guidesCanvas.getContext('2d');
   const targetsCtx = targetsCanvas.getContext('2d');
+  const spillsCtx = spillsCanvas.getContext('2d');
   const inkCtx = inkCanvas.getContext('2d');
   const apertureCtx = apertureCanvas.getContext('2d');
   const ambientCtx = ambientCanvas.getContext('2d');
@@ -177,7 +181,7 @@
       savedInk.getContext('2d').drawImage(inkCanvas, 0, 0);
     }
 
-    [paperCanvas, guidesCanvas, targetsCanvas, inkCanvas, apertureCanvas].forEach((canvas) => {
+    [paperCanvas, guidesCanvas, targetsCanvas, spillsCanvas, inkCanvas, apertureCanvas].forEach((canvas) => {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       const ctx = canvas.getContext('2d');
@@ -459,6 +463,78 @@
   }
 
   /* ------------------------------------------------------------------
+   * 2A2. Animated Ink Spill Obstacles
+   * ------------------------------------------------------------------ */
+  function spawnLevelSpills(level) {
+    game.spills = [];
+    game.spillCooldown = 0;
+    const count = level.spillCount || 0;
+    for (let i = 0; i < count; i++) {
+      const aIdx = level.targets[i % level.targets.length];
+      const bIdx = level.targets[(i + 1) % level.targets.length];
+      const a = TARGETS[aIdx];
+      const b = TARGETS[bIdx];
+      const midX = (a.baseX + b.baseX) * 0.5;
+      const midY = (a.baseY + b.baseY) * 0.5;
+      const angle = Math.atan2(b.baseY - a.baseY, b.baseX - a.baseX) + (i % 2 === 0 ? 0.45 : -0.45);
+      const speed = level.spillSpeed || 0.1;
+      game.spills.push({
+        x: Math.min(0.84, Math.max(0.16, midX)),
+        y: Math.min(0.82, Math.max(0.18, midY)),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        rNorm: 0.042 + (i % 2) * 0.01,
+        seed: i * 1.9 + 0.7
+      });
+    }
+  }
+
+  function renderSpills(w, h, timestamp = 0) {
+    spillsCtx.clearRect(0, 0, w, h);
+    if (!game.spills.length) return;
+
+    const minDim = Math.min(w, h);
+    const tSec = timestamp * 0.0025;
+    const isDark = state.paper === 'charcoal';
+
+    game.spills.forEach((s) => {
+      const sx = s.x * w;
+      const sy = s.y * h;
+      const baseR = s.rNorm * minDim;
+
+      spillsCtx.save();
+      spillsCtx.translate(sx, sy);
+
+      // Outer wet halo
+      const grad = spillsCtx.createRadialGradient(0, 0, baseR * 0.2, 0, 0, baseR * 1.35);
+      grad.addColorStop(0, isDark ? 'rgba(18, 12, 10, 0.92)' : 'rgba(28, 18, 14, 0.88)');
+      grad.addColorStop(0.7, isDark ? 'rgba(110, 32, 24, 0.55)' : 'rgba(58, 22, 18, 0.52)');
+      grad.addColorStop(1, 'rgba(20, 10, 8, 0)');
+      spillsCtx.fillStyle = grad;
+
+      spillsCtx.beginPath();
+      const lobes = 10;
+      for (let k = 0; k <= lobes; k++) {
+        const ang = (k / lobes) * Math.PI * 2;
+        const wobble = 1 + 0.18 * Math.sin(ang * 3 + tSec + s.seed) + 0.1 * Math.cos(ang * 5 - tSec * 1.3);
+        const rx = Math.cos(ang) * baseR * wobble;
+        const ry = Math.sin(ang) * baseR * wobble;
+        if (k === 0) spillsCtx.moveTo(rx, ry);
+        else spillsCtx.lineTo(rx, ry);
+      }
+      spillsCtx.closePath();
+      spillsCtx.fill();
+
+      // Glossy wet ink highlight
+      spillsCtx.fillStyle = 'rgba(255, 228, 185, 0.22)';
+      spillsCtx.beginPath();
+      spillsCtx.ellipse(-baseR * 0.28, -baseR * 0.28, baseR * 0.24, baseR * 0.12, -0.6, 0, Math.PI * 2);
+      spillsCtx.fill();
+      spillsCtx.restore();
+    });
+  }
+
+  /* ------------------------------------------------------------------
    * 2B. Mechanical Iris Aperture & Central Focus Mechanism
    * ------------------------------------------------------------------ */
   function getApertureMetrics(w, h) {
@@ -504,16 +580,29 @@
     const sharpnessClass = focusQuality >= 0.78 ? 'SHARP' : focusQuality >= 0.45 ? 'SOFT' : 'BLURRED';
     const blurPx = focusQuality >= 0.78 ? 0 : Number(((1 - focusQuality) * 7.5).toFixed(2));
 
+    const minDim = Math.min(w, h);
+    let obstructed = false;
+    for (const s of game.spills) {
+      const sx = s.x * w;
+      const sy = s.y * h;
+      const sr = s.rNorm * minDim;
+      if (Math.hypot(sx - tx, sy - ty) < sr + targetR * 0.65) {
+        obstructed = true;
+        break;
+      }
+    }
+
     const fitOk = fitRatio >= level.minFit && fitRatio <= level.maxFit;
     const focusOk = state.aperture.renderFocusDepth >= requiredFocus;
-    const isLocked = isColliding && dist <= level.lockDist && fitOk && focusOk && focusQuality >= 0.78;
+    const isLocked = isColliding && !obstructed && dist <= level.lockDist && fitOk && focusOk && focusQuality >= 0.78;
 
-    const collisionState = isLocked ? 'locked' : isColliding ? 'partial' : 'out-of-range';
+    const collisionState = obstructed ? 'obstructed' : isLocked ? 'locked' : isColliding ? 'partial' : 'out-of-range';
     const needsFocus = isColliding && dist <= level.lockDist && fitOk && !focusOk;
 
     game.collision = {
       isColliding,
       isLocked,
+      obstructed,
       alignmentPct: focusScorePct,
       focusQuality,
       focusScorePct,
@@ -1240,13 +1329,15 @@
       hudComboEl.textContent = `x${player.combo}`;
       hudBestEl.textContent = String(player.progress.highScore);
 
-      const { alignmentPct, collisionState, needsFocus, sharpnessClass } = game.collision;
+      const { alignmentPct, collisionState, needsFocus, sharpnessClass, obstructed } = game.collision;
       hudLockPill.dataset.lock = collisionState;
-      hudLockPill.textContent = collisionState === 'locked'
-        ? `SHARP · ${alignmentPct}%`
-        : needsFocus
-          ? `Sharpen Focus · ${alignmentPct}%`
-          : `${sharpnessClass || 'BLURRED'} · ${alignmentPct}%`;
+      hudLockPill.textContent = obstructed
+        ? 'OBSTRUCTED · Ink Spill'
+        : collisionState === 'locked'
+          ? `SHARP · ${alignmentPct}%`
+          : needsFocus
+            ? `Sharpen Focus · ${alignmentPct}%`
+            : `${sharpnessClass || 'BLURRED'} · ${alignmentPct}%`;
 
       btnGamePause.disabled = game.state !== GAME_STATES.PLAYING && game.state !== GAME_STATES.PAUSED;
       btnGamePause.textContent = game.state === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
@@ -1374,6 +1465,9 @@
         t.x = t.baseX;
         t.y = t.baseY;
       });
+      spawnLevelSpills(level);
+      const rect = sheetEl.getBoundingClientRect();
+      renderSpills(rect.width, rect.height, performance.now());
       setBladeCount(level.blades);
       if (game.levelIndex === 0) {
         setApertureOpening(0.52);
@@ -1834,6 +1928,8 @@
 
         if (game.state === GAME_STATES.PLAYING) {
           const level = LEVELS[game.levelIndex];
+          const rect = sheetEl.getBoundingClientRect();
+
           if (level.driftSpeed > 0) {
             const phase = timestamp * 0.0012;
             level.targets.forEach((idx, order) => {
@@ -1843,9 +1939,46 @@
               t.x = Math.min(0.84, Math.max(0.16, t.baseX + Math.cos(phase + order * 1.7) * radius));
               t.y = Math.min(0.82, Math.max(0.18, t.baseY + Math.sin(phase * 1.3 + order * 2.1) * radius));
             });
-            const rect = sheetEl.getBoundingClientRect();
             renderTargets(rect.width, rect.height);
             redrawAperture();
+          }
+
+          if (game.spills.length > 0) {
+            game.spillCooldown = Math.max(0, game.spillCooldown - dt);
+            const minDim = Math.min(rect.width, rect.height);
+            const { cx, cy } = getApertureMetrics(rect.width, rect.height);
+            let spillHit = false;
+
+            game.spills.forEach((s) => {
+              s.x += s.vx * dt;
+              s.y += s.vy * dt;
+              if (s.x < 0.14 || s.x > 0.86) { s.vx *= -1; s.x = Math.min(0.86, Math.max(0.14, s.x)); }
+              if (s.y < 0.16 || s.y > 0.84) { s.vy *= -1; s.y = Math.min(0.84, Math.max(0.16, s.y)); }
+
+              const sx = s.x * rect.width;
+              const sy = s.y * rect.height;
+              const sr = s.rNorm * minDim;
+              if (game.spillCooldown <= 0 && Math.hypot(cx - sx, cy - sy) < sr + 14) {
+                spillHit = true;
+              }
+            });
+
+            renderSpills(rect.width, rect.height, timestamp);
+
+            if (spillHit) {
+              game.spillCooldown = 1.4;
+              game.illumination = Math.max(0, game.illumination - 0.12);
+              game.timeLeft = game.illumination * level.timeLimit;
+              player.combo = 1;
+              state.aperture.shutterKick = 0.1;
+              sheetEl.classList.remove('is-spill-hit');
+              void sheetEl.offsetWidth;
+              sheetEl.classList.add('is-spill-hit');
+              updateGameHud();
+              announce('Ink spill collision! -12% illumination');
+            } else {
+              redrawAperture();
+            }
           }
 
           const prevPct = Math.round(game.illumination * 100);
