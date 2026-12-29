@@ -424,19 +424,21 @@ body[data-bg="botanical"] .prop-botanical {
   letter-spacing: 0.02em;
 }
 
-/* Centerpiece: Parchment Sheet */
+/* Centerpiece: Parchment Sheet + Mechanical Aperture Bar */
 .parchment-stage {
   display: grid;
-  place-items: center;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 6px 10px;
+  padding: 4px 10px 0;
 }
 
 .parchment-desk-mat {
   position: relative;
   width: 100%;
   height: 100%;
+  min-height: 0;
   display: grid;
   place-items: center;
 }
@@ -466,6 +468,58 @@ body[data-bg="botanical"] .prop-botanical {
 .ink-interactive {
   touch-action: none;
   cursor: crosshair;
+}
+
+body.is-moving-focus .ink-interactive {
+  cursor: move;
+}
+
+.aperture-layer {
+  pointer-events: none;
+}
+
+/* Phase 2: Mechanical Iris Aperture Control Bar */
+.aperture-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 8px 14px;
+  background: var(--tray-bg);
+  border: 1px solid rgba(223, 180, 98, 0.28);
+  border-radius: 13px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+.aperture-slider-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 210px;
+}
+
+.aperture-slider-group label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.aperture-slider-group label span {
+  color: var(--accent-gold);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.aperture-slider-group input[type="range"] {
+  width: 120px;
+  accent-color: var(--accent-gold);
+  cursor: pointer;
 }
 
 /* Right Shelf: Calligraphy Equipment */

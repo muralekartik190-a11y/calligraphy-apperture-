@@ -48,19 +48,31 @@
     lastWidth: 4,
     history: [],
     historyIndex: -1,
-    maxHistory: 30
+    maxHistory: 30,
+    aperture: {
+      active: true,
+      opening: 0.46,
+      blades: 12,
+      constrainInk: true,
+      moveFocus: false,
+      isDraggingFocus: false,
+      focusX: 0.5,
+      focusY: 0.5
+    }
   };
 
   const sheetEl = document.getElementById('parchment-sheet');
   const paperCanvas = document.getElementById('paper-canvas');
   const guidesCanvas = document.getElementById('guides-canvas');
   const inkCanvas = document.getElementById('ink-canvas');
+  const apertureCanvas = document.getElementById('aperture-canvas');
   const ambientCanvas = document.getElementById('ambient-canvas');
   const statusEl = document.getElementById('studio-status');
 
   const paperCtx = paperCanvas.getContext('2d');
   const guidesCtx = guidesCanvas.getContext('2d');
   const inkCtx = inkCanvas.getContext('2d');
+  const apertureCtx = apertureCanvas.getContext('2d');
   const ambientCtx = ambientCanvas.getContext('2d');
 
   function announce(msg) {
@@ -88,7 +100,7 @@
       savedInk.getContext('2d').drawImage(inkCanvas, 0, 0);
     }
 
-    [paperCanvas, guidesCanvas, inkCanvas].forEach((canvas) => {
+    [paperCanvas, guidesCanvas, inkCanvas, apertureCanvas].forEach((canvas) => {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       const ctx = canvas.getContext('2d');
@@ -97,6 +109,7 @@
 
     renderPaperTexture(w, h);
     renderGuides(w, h);
+    renderAperture(w, h);
 
     if (savedInk) {
       inkCtx.drawImage(savedInk, 0, 0, w, h);
@@ -208,6 +221,205 @@
   }
 
   /* ------------------------------------------------------------------
+   * 2B. Mechanical Iris Aperture & Central Focus Mechanism
+   * ------------------------------------------------------------------ */
+  function getApertureMetrics(w, h) {
+    const cx = state.aperture.focusX * w;
+    const cy = state.aperture.focusY * h;
+    const outerR = Math.min(w, h) * 0.43;
+    const housingW = Math.max(18, outerR * 0.14);
+    const innerR = outerR - housingW;
+    const openR = state.aperture.opening * innerR * 0.92;
+    return { cx, cy, outerR, housingW, innerR, openR };
+  }
+
+  function formatFStop(opening) {
+    if (opening <= 0.02) return 'Closed · 0%';
+    const stops = [
+      [0.92, 'f/1.4'],
+      [0.76, 'f/2.0'],
+      [0.60, 'f/2.8'],
+      [0.44, 'f/4.0'],
+      [0.30, 'f/5.6'],
+      [0.18, 'f/8.0'],
+      [0.09, 'f/11'],
+      [0.0, 'f/16']
+    ];
+    const match = stops.find(([min]) => opening >= min) || stops[stops.length - 1];
+    return `${match[1]} · ${Math.round(opening * 100)}%`;
+  }
+
+  function renderAperture(w, h) {
+    apertureCtx.clearRect(0, 0, w, h);
+    if (!state.aperture.active) return;
+
+    const { cx, cy, outerR, housingW, innerR, openR } = getApertureMetrics(w, h);
+    const n = state.aperture.blades;
+    const t = state.aperture.opening;
+
+    // 1. Subtle optical barrel shadow outside the brass housing
+    apertureCtx.save();
+    apertureCtx.fillStyle = 'rgba(12, 8, 5, 0.34)';
+    apertureCtx.beginPath();
+    apertureCtx.rect(0, 0, w, h);
+    apertureCtx.arc(cx, cy, outerR - 1, 0, Math.PI * 2, true);
+    apertureCtx.fill();
+    apertureCtx.restore();
+
+    // 2. Individually Rotating Shutter Blades (clipped inside housing inner ring)
+    apertureCtx.save();
+    apertureCtx.beginPath();
+    apertureCtx.arc(cx, cy, innerR + 2, 0, Math.PI * 2);
+    apertureCtx.clip();
+
+    const pinR = innerR * 0.94;
+    // As opening goes 0 -> 1, each blade rotates around its perimeter pivot pin
+    const bladeRotation = 0.06 + t * 1.02;
+    const bladeLen = pinR * 1.42;
+    const bladeChord = pinR * (n <= 8 ? 0.86 : n <= 12 ? 0.66 : 0.54);
+
+    for (let i = 0; i < n; i++) {
+      const theta = (i / n) * Math.PI * 2;
+      apertureCtx.save();
+      apertureCtx.translate(cx, cy);
+      apertureCtx.rotate(theta);
+      apertureCtx.translate(pinR, 0);
+      apertureCtx.rotate(bladeRotation);
+
+      // Brushed gunmetal-bronze blade body
+      const grad = apertureCtx.createLinearGradient(0, -bladeChord * 0.5, -bladeLen, bladeChord * 0.5);
+      grad.addColorStop(0, '#3a322c');
+      grad.addColorStop(0.55, '#26211d');
+      grad.addColorStop(1, '#191512');
+
+      apertureCtx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      apertureCtx.shadowBlur = 6;
+      apertureCtx.fillStyle = grad;
+
+      apertureCtx.beginPath();
+      apertureCtx.moveTo(14, -bladeChord * 0.25);
+      apertureCtx.quadraticCurveTo(-bladeLen * 0.45, -bladeChord * 0.52, -bladeLen, -bladeChord * 0.08);
+      apertureCtx.quadraticCurveTo(-bladeLen * 0.58, bladeChord * 0.36, 12, bladeChord * 0.32);
+      apertureCtx.closePath();
+      apertureCtx.fill();
+
+      // Specular bevel along the inner shutter edge so each blade is distinct
+      apertureCtx.shadowBlur = 0;
+      apertureCtx.strokeStyle = 'rgba(223, 180, 98, 0.36)';
+      apertureCtx.lineWidth = 1.1;
+      apertureCtx.beginPath();
+      apertureCtx.moveTo(10, -bladeChord * 0.22);
+      apertureCtx.quadraticCurveTo(-bladeLen * 0.45, -bladeChord * 0.50, -bladeLen, -bladeChord * 0.08);
+      apertureCtx.stroke();
+
+      // Brass pivot rivet on the pin ring
+      apertureCtx.fillStyle = '#cfa355';
+      apertureCtx.strokeStyle = '#473010';
+      apertureCtx.lineWidth = 1;
+      apertureCtx.beginPath();
+      apertureCtx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      apertureCtx.fill();
+      apertureCtx.stroke();
+
+      apertureCtx.restore();
+    }
+    apertureCtx.restore();
+
+    // 3. Outer Antiqued Brass Housing Ring & Knurled Focus Barrel
+    apertureCtx.save();
+    const ringGrad = apertureCtx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+    ringGrad.addColorStop(0, '#5a3f18');
+    ringGrad.addColorStop(0.28, '#cfa455');
+    ringGrad.addColorStop(0.62, '#9a712c');
+    ringGrad.addColorStop(1, '#3d290d');
+
+    apertureCtx.strokeStyle = ringGrad;
+    apertureCtx.lineWidth = housingW;
+    apertureCtx.beginPath();
+    apertureCtx.arc(cx, cy, innerR + housingW * 0.5, 0, Math.PI * 2);
+    apertureCtx.stroke();
+
+    // Knurled grip notches around outer rim
+    apertureCtx.strokeStyle = 'rgba(30, 18, 6, 0.55)';
+    apertureCtx.lineWidth = 1.5;
+    for (let a = 0; a < 72; a++) {
+      const ang = (a / 72) * Math.PI * 2;
+      const r0 = outerR - 4;
+      const r1 = outerR;
+      apertureCtx.beginPath();
+      apertureCtx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      apertureCtx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+      apertureCtx.stroke();
+    }
+
+    // Engraved degree ticks on inner bezel
+    apertureCtx.strokeStyle = 'rgba(255, 232, 180, 0.48)';
+    apertureCtx.lineWidth = 1;
+    for (let a = 0; a < 36; a++) {
+      const ang = (a / 36) * Math.PI * 2;
+      const r0 = innerR + 2;
+      const r1 = innerR + (a % 3 === 0 ? 8 : 5);
+      apertureCtx.beginPath();
+      apertureCtx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      apertureCtx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+      apertureCtx.stroke();
+    }
+
+    // Four cardinal brass focus index pointers
+    for (let k = 0; k < 4; k++) {
+      const ang = (k * Math.PI) / 2;
+      apertureCtx.save();
+      apertureCtx.translate(cx, cy);
+      apertureCtx.rotate(ang);
+      apertureCtx.fillStyle = '#ffe19c';
+      apertureCtx.beginPath();
+      apertureCtx.moveTo(innerR - 1, 0);
+      apertureCtx.lineTo(innerR + 7, -4);
+      apertureCtx.lineTo(innerR + 7, 4);
+      apertureCtx.closePath();
+      apertureCtx.fill();
+      apertureCtx.restore();
+    }
+    apertureCtx.restore();
+
+    // 4. Clearly Visible Central Focus Mechanism (Reticle + Optical Crosshair)
+    const reticleR = Math.max(16, openR);
+    const focusHighlight = state.aperture.moveFocus || state.aperture.isDraggingFocus;
+    apertureCtx.save();
+    apertureCtx.strokeStyle = focusHighlight
+      ? 'rgba(255, 215, 110, 0.92)'
+      : 'rgba(223, 180, 98, 0.58)';
+    apertureCtx.lineWidth = focusHighlight ? 1.8 : 1.1;
+    apertureCtx.setLineDash([6, 5]);
+    apertureCtx.beginPath();
+    apertureCtx.arc(cx, cy, reticleR, 0, Math.PI * 2);
+    apertureCtx.stroke();
+    apertureCtx.setLineDash([]);
+
+    // Central focus pip & micro-crosshair
+    const crossSpan = Math.min(18, Math.max(9, openR * 0.25));
+    apertureCtx.strokeStyle = focusHighlight
+      ? 'rgba(255, 224, 140, 0.95)'
+      : 'rgba(223, 180, 98, 0.68)';
+    apertureCtx.lineWidth = 1.25;
+    apertureCtx.beginPath();
+    apertureCtx.moveTo(cx - crossSpan, cy);
+    apertureCtx.lineTo(cx - 4, cy);
+    apertureCtx.moveTo(cx + 4, cy);
+    apertureCtx.lineTo(cx + crossSpan, cy);
+    apertureCtx.moveTo(cx, cy - crossSpan);
+    apertureCtx.lineTo(cx, cy - 4);
+    apertureCtx.moveTo(cx, cy + 4);
+    apertureCtx.lineTo(cx, cy + crossSpan);
+    apertureCtx.stroke();
+
+    apertureCtx.beginPath();
+    apertureCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+    apertureCtx.stroke();
+    apertureCtx.restore();
+  }
+
+  /* ------------------------------------------------------------------
    * 3. 2D Calligraphy Nib Physics & Stroke Rendering
    * ------------------------------------------------------------------ */
   function getCanvasPoint(e) {
@@ -288,6 +500,17 @@
     const dy = p1.y - p0.y;
     const flow = state.inkFlow;
 
+    const shouldClip = state.aperture.active && state.aperture.constrainInk;
+    if (shouldClip) {
+      const rect = sheetEl.getBoundingClientRect();
+      const { cx, cy, openR } = getApertureMetrics(rect.width, rect.height);
+      if (openR < 2) return;
+      inkCtx.save();
+      inkCtx.beginPath();
+      inkCtx.arc(cx, cy, openR, 0, Math.PI * 2);
+      inkCtx.clip();
+    }
+
     switch (state.tool) {
       case 'broad': {
         drawChiselSegment(p0, p1, state.nibSize, state.nibAngle, flow, false);
@@ -320,12 +543,30 @@
         break;
       }
     }
+
+    if (shouldClip) {
+      inkCtx.restore();
+    }
+  }
+
+  function updateFocusFromPointer(pt) {
+    const rect = sheetEl.getBoundingClientRect();
+    state.aperture.focusX = Math.min(0.88, Math.max(0.12, pt.x / rect.width));
+    state.aperture.focusY = Math.min(0.88, Math.max(0.12, pt.y / rect.height));
+    renderAperture(rect.width, rect.height);
   }
 
   function onPointerDown(e) {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     inkCanvas.setPointerCapture(e.pointerId);
     const pt = getCanvasPoint(e);
+
+    if (state.aperture.active && (state.aperture.moveFocus || e.shiftKey)) {
+      state.aperture.isDraggingFocus = true;
+      updateFocusFromPointer(pt);
+      return;
+    }
+
     state.isDrawing = true;
     state.lastPoint = pt;
     state.lastWidth = state.tool === 'ruling' ? Math.max(1.1, state.nibSize * 0.22) : Math.max(1.4, state.nibSize * 0.35);
@@ -333,6 +574,10 @@
   }
 
   function onPointerMove(e) {
+    if (state.aperture.isDraggingFocus) {
+      updateFocusFromPointer(getCanvasPoint(e));
+      return;
+    }
     if (!state.isDrawing || !state.lastPoint) return;
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     for (const ev of events) {
@@ -343,6 +588,16 @@
   }
 
   function onPointerUp(e) {
+    if (state.aperture.isDraggingFocus) {
+      state.aperture.isDraggingFocus = false;
+      const rect = sheetEl.getBoundingClientRect();
+      renderAperture(rect.width, rect.height);
+      if (inkCanvas.hasPointerCapture(e.pointerId)) {
+        inkCanvas.releasePointerCapture(e.pointerId);
+      }
+      announce('Central focus mechanism repositioned');
+      return;
+    }
     if (!state.isDrawing) return;
     state.isDrawing = false;
     state.lastPoint = null;
@@ -578,6 +833,68 @@
     document.getElementById('btn-redo').addEventListener('click', redoStroke);
     document.getElementById('btn-clear').addEventListener('click', clearParchment);
     document.getElementById('btn-export').addEventListener('click', exportArtworkPng);
+
+    // Phase 2: Mechanical Iris Aperture Controls
+    const redrawAperture = () => {
+      const rect = sheetEl.getBoundingClientRect();
+      renderAperture(rect.width, rect.height);
+    };
+
+    const apertureToggleBtn = document.getElementById('btn-aperture-toggle');
+    apertureToggleBtn.addEventListener('click', () => {
+      state.aperture.active = !state.aperture.active;
+      apertureToggleBtn.classList.toggle('is-active', state.aperture.active);
+      apertureToggleBtn.setAttribute('aria-pressed', String(state.aperture.active));
+      apertureToggleBtn.querySelector('span:last-child').textContent = state.aperture.active ? 'Iris Active' : 'Iris Off';
+      redrawAperture();
+      announce(state.aperture.active ? 'Mechanical iris aperture enabled' : 'Mechanical iris aperture hidden');
+    });
+
+    const openingInput = document.getElementById('aperture-opening');
+    const fstopLabel = document.getElementById('aperture-fstop');
+    openingInput.addEventListener('input', () => {
+      state.aperture.opening = Number(openingInput.value) / 100;
+      fstopLabel.textContent = formatFStop(state.aperture.opening);
+      redrawAperture();
+    });
+
+    document.querySelectorAll('[data-blades]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.aperture.blades = Number(btn.dataset.blades);
+        document.querySelectorAll('[data-blades]').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        redrawAperture();
+        announce(`Iris set to ${state.aperture.blades} shutter blades`);
+      });
+    });
+
+    const constrainBtn = document.getElementById('btn-constrain-ink');
+    constrainBtn.addEventListener('click', () => {
+      state.aperture.constrainInk = !state.aperture.constrainInk;
+      constrainBtn.classList.toggle('is-active', state.aperture.constrainInk);
+      constrainBtn.setAttribute('aria-pressed', String(state.aperture.constrainInk));
+      announce(state.aperture.constrainInk ? 'Ink constrained inside aperture opening' : 'Ink constraint released');
+    });
+
+    const moveFocusBtn = document.getElementById('btn-move-focus');
+    moveFocusBtn.addEventListener('click', () => {
+      state.aperture.moveFocus = !state.aperture.moveFocus;
+      moveFocusBtn.classList.toggle('is-active', state.aperture.moveFocus);
+      moveFocusBtn.setAttribute('aria-pressed', String(state.aperture.moveFocus));
+      document.body.classList.toggle('is-moving-focus', state.aperture.moveFocus);
+      redrawAperture();
+      announce(state.aperture.moveFocus ? 'Move focus mode active. Drag on parchment to reposition.' : 'Drawing mode active');
+    });
+
+    document.getElementById('btn-center-focus').addEventListener('click', () => {
+      state.aperture.focusX = 0.5;
+      state.aperture.focusY = 0.5;
+      redrawAperture();
+      announce('Central focus mechanism centered');
+    });
 
     // Canvas Pointer Events
     inkCanvas.addEventListener('pointerdown', onPointerDown);
