@@ -591,6 +591,14 @@ body.is-moving-focus .ink-interactive {
   cursor: pointer;
 }
 
+.aperture-slider-compact {
+  min-width: 150px;
+}
+
+.aperture-slider-compact input[type="range"] {
+  width: 82px;
+}
+
 /* Right Shelf: Calligraphy Equipment */
 .equipment-shelf {
   display: flex;

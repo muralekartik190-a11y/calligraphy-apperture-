@@ -53,14 +53,21 @@
     aperture: {
       active: true,
       opening: 0.46,
+      renderOpening: 0.46,
       blades: 12,
       ringSpin: 0,
+      renderRingSpin: 0,
       targetIndex: 0,
       constrainInk: true,
       moveFocus: false,
       isDraggingFocus: false,
       focusX: 0.5,
-      focusY: 0.5
+      renderFocusX: 0.5,
+      focusY: 0.5,
+      renderFocusY: 0.5,
+      focusDepth: 0.85,
+      renderFocusDepth: 0.85,
+      shutterKick: 0
     }
   };
 
@@ -403,13 +410,14 @@
    * 2B. Mechanical Iris Aperture & Central Focus Mechanism
    * ------------------------------------------------------------------ */
   function getApertureMetrics(w, h) {
-    const cx = state.aperture.focusX * w;
-    const cy = state.aperture.focusY * h;
+    const cx = state.aperture.renderFocusX * w;
+    const cy = state.aperture.renderFocusY * h;
     const outerR = Math.min(w, h) * 0.43;
     const housingW = Math.max(18, outerR * 0.14);
     const innerR = outerR - housingW;
-    const openR = state.aperture.opening * innerR * 0.92;
-    return { cx, cy, outerR, housingW, innerR, openR };
+    const effectiveOpening = Math.max(0, state.aperture.renderOpening - state.aperture.shutterKick);
+    const openR = effectiveOpening * innerR * 0.92;
+    return { cx, cy, outerR, housingW, innerR, openR, effectiveOpening };
   }
 
   function checkApertureCollision(w, h) {
@@ -459,9 +467,11 @@
     apertureCtx.clearRect(0, 0, w, h);
     if (!state.aperture.active) return;
 
-    const { cx, cy, outerR, housingW, innerR, openR } = getApertureMetrics(w, h);
+    const { cx, cy, outerR, housingW, innerR, openR, effectiveOpening } = getApertureMetrics(w, h);
     const n = state.aperture.blades;
-    const t = state.aperture.opening;
+    const t = effectiveOpening;
+    const spin = state.aperture.renderRingSpin;
+    const focusSharpness = state.aperture.renderFocusDepth;
 
     // 1. Subtle optical barrel shadow outside the brass housing
     apertureCtx.save();
@@ -472,20 +482,20 @@
     apertureCtx.fill();
     apertureCtx.restore();
 
-    // 2. Individually Rotating Shutter Blades (clipped inside housing inner ring)
+    // 2. Individually Rotating Shutter Blades (mathematically calibrated to openR)
     apertureCtx.save();
     apertureCtx.beginPath();
     apertureCtx.arc(cx, cy, innerR + 2, 0, Math.PI * 2);
     apertureCtx.clip();
 
     const pinR = innerR * 0.94;
-    // As opening goes 0 -> 1, each blade rotates around its perimeter pivot pin
-    const bladeRotation = 0.06 + t * 1.02;
-    const bladeLen = pinR * 1.42;
-    const bladeChord = pinR * (n <= 8 ? 0.86 : n <= 12 ? 0.66 : 0.54);
+    // Exact angular kinematics: inner edge tangent distance = pinR * sin(bladeRotation)
+    const bladeRotation = 0.04 + Math.asin(Math.min(0.96, openR / Math.max(1, pinR)));
+    const bladeLen = pinR * 1.44;
+    const bladeChord = pinR * (n <= 8 ? 0.88 : n <= 12 ? 0.68 : 0.56);
 
     for (let i = 0; i < n; i++) {
-      const theta = (i / n) * Math.PI * 2 + state.aperture.ringSpin;
+      const theta = (i / n) * Math.PI * 2 + spin;
       apertureCtx.save();
       apertureCtx.translate(cx, cy);
       apertureCtx.rotate(theta);
@@ -494,44 +504,51 @@
 
       // Brushed gunmetal-bronze blade body
       const grad = apertureCtx.createLinearGradient(0, -bladeChord * 0.5, -bladeLen, bladeChord * 0.5);
-      grad.addColorStop(0, '#3a322c');
-      grad.addColorStop(0.55, '#26211d');
-      grad.addColorStop(1, '#191512');
+      grad.addColorStop(0, '#3e352f');
+      grad.addColorStop(0.5, '#27211d');
+      grad.addColorStop(1, '#171311');
 
-      apertureCtx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      apertureCtx.shadowBlur = 6;
+      apertureCtx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+      apertureCtx.shadowBlur = 7;
       apertureCtx.fillStyle = grad;
 
       apertureCtx.beginPath();
-      apertureCtx.moveTo(14, -bladeChord * 0.25);
-      apertureCtx.quadraticCurveTo(-bladeLen * 0.45, -bladeChord * 0.52, -bladeLen, -bladeChord * 0.08);
+      apertureCtx.moveTo(14, -bladeChord * 0.24);
+      apertureCtx.quadraticCurveTo(-bladeLen * 0.45, -bladeChord * 0.52, -bladeLen, -bladeChord * 0.06);
       apertureCtx.quadraticCurveTo(-bladeLen * 0.58, bladeChord * 0.36, 12, bladeChord * 0.32);
       apertureCtx.closePath();
       apertureCtx.fill();
 
       // Specular bevel along the inner shutter edge so each blade is distinct
       apertureCtx.shadowBlur = 0;
-      apertureCtx.strokeStyle = 'rgba(223, 180, 98, 0.36)';
-      apertureCtx.lineWidth = 1.1;
+      apertureCtx.strokeStyle = 'rgba(223, 180, 98, 0.4)';
+      apertureCtx.lineWidth = 1.15;
       apertureCtx.beginPath();
       apertureCtx.moveTo(10, -bladeChord * 0.22);
-      apertureCtx.quadraticCurveTo(-bladeLen * 0.45, -bladeChord * 0.50, -bladeLen, -bladeChord * 0.08);
+      apertureCtx.quadraticCurveTo(-bladeLen * 0.45, -bladeChord * 0.50, -bladeLen, -bladeChord * 0.06);
       apertureCtx.stroke();
 
-      // Brass pivot rivet on the pin ring
+      // Countersunk brass pivot screw (rotates with the blade)
       apertureCtx.fillStyle = '#cfa355';
       apertureCtx.strokeStyle = '#473010';
       apertureCtx.lineWidth = 1;
       apertureCtx.beginPath();
-      apertureCtx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      apertureCtx.arc(0, 0, 3.4, 0, Math.PI * 2);
       apertureCtx.fill();
+      apertureCtx.stroke();
+
+      apertureCtx.strokeStyle = '#3c260a';
+      apertureCtx.lineWidth = 0.9;
+      apertureCtx.beginPath();
+      apertureCtx.moveTo(-2, 0);
+      apertureCtx.lineTo(2, 0);
       apertureCtx.stroke();
 
       apertureCtx.restore();
     }
     apertureCtx.restore();
 
-    // 3. Outer Antiqued Brass Housing Ring & Knurled Focus Barrel
+    // 3. Outer Antiqued Brass Housing Ring, Cam Slots & Actuator Pins
     apertureCtx.save();
     const ringGrad = apertureCtx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
     ringGrad.addColorStop(0, '#5a3f18');
@@ -545,11 +562,32 @@
     apertureCtx.arc(cx, cy, innerR + housingW * 0.5, 0, Math.PI * 2);
     apertureCtx.stroke();
 
-    // Knurled grip notches around outer rim
+    // Machined curved cam slots + sliding brass actuator pins
+    const camR = innerR + housingW * 0.52;
+    const camArcSpan = 0.22;
+    for (let i = 0; i < n; i++) {
+      const baseAng = (i / n) * Math.PI * 2 + spin;
+      apertureCtx.strokeStyle = 'rgba(24, 14, 5, 0.72)';
+      apertureCtx.lineWidth = 3;
+      apertureCtx.lineCap = 'round';
+      apertureCtx.beginPath();
+      apertureCtx.arc(cx, cy, camR, baseAng - camArcSpan * 0.5, baseAng + camArcSpan * 0.5);
+      apertureCtx.stroke();
+
+      const pinAng = baseAng + (t - 0.5) * camArcSpan * 0.85;
+      const px = cx + Math.cos(pinAng) * camR;
+      const py = cy + Math.sin(pinAng) * camR;
+      apertureCtx.fillStyle = '#ffe29c';
+      apertureCtx.beginPath();
+      apertureCtx.arc(px, py, 2.1, 0, Math.PI * 2);
+      apertureCtx.fill();
+    }
+
+    // Knurled grip notches around outer rim (rotates with ringSpin)
     apertureCtx.strokeStyle = 'rgba(30, 18, 6, 0.55)';
     apertureCtx.lineWidth = 1.5;
     for (let a = 0; a < 72; a++) {
-      const ang = (a / 72) * Math.PI * 2;
+      const ang = (a / 72) * Math.PI * 2 + spin;
       const r0 = outerR - 4;
       const r1 = outerR;
       apertureCtx.beginPath();
@@ -562,7 +600,7 @@
     apertureCtx.strokeStyle = 'rgba(255, 232, 180, 0.48)';
     apertureCtx.lineWidth = 1;
     for (let a = 0; a < 36; a++) {
-      const ang = (a / 36) * Math.PI * 2;
+      const ang = (a / 36) * Math.PI * 2 + spin * 0.5;
       const r0 = innerR + 2;
       const r1 = innerR + (a % 3 === 0 ? 8 : 5);
       apertureCtx.beginPath();
@@ -573,7 +611,7 @@
 
     // Four cardinal brass focus index pointers
     for (let k = 0; k < 4; k++) {
-      const ang = (k * Math.PI) / 2;
+      const ang = (k * Math.PI) / 2 + spin;
       apertureCtx.save();
       apertureCtx.translate(cx, cy);
       apertureCtx.rotate(ang);
@@ -588,10 +626,27 @@
     }
     apertureCtx.restore();
 
-    // 4. Clearly Visible Central Focus Mechanism (Reticle + Optical Crosshair)
+    // 4. Optical Focus Depth Halo & Central Focus Mechanism
     const collision = checkApertureCollision(w, h);
     const reticleR = Math.max(16, openR);
     const focusHighlight = state.aperture.moveFocus || state.aperture.isDraggingFocus;
+
+    if (openR > 10 && focusSharpness < 0.96) {
+      const blurBand = (1 - focusSharpness) * Math.min(28, openR * 0.35);
+      const dofGrad = apertureCtx.createRadialGradient(
+        cx, cy, Math.max(4, openR - blurBand),
+        cx, cy, openR + 2
+      );
+      dofGrad.addColorStop(0, 'rgba(20, 12, 6, 0)');
+      dofGrad.addColorStop(1, `rgba(20, 12, 6, ${(1 - focusSharpness) * 0.38})`);
+      apertureCtx.save();
+      apertureCtx.fillStyle = dofGrad;
+      apertureCtx.beginPath();
+      apertureCtx.arc(cx, cy, openR + 1, 0, Math.PI * 2);
+      apertureCtx.fill();
+      apertureCtx.restore();
+    }
+
     apertureCtx.save();
     if (collision.collisionState === 'locked') {
       apertureCtx.strokeStyle = 'rgba(110, 231, 160, 0.92)';
@@ -605,23 +660,24 @@
         : 'rgba(223, 180, 98, 0.58)';
       apertureCtx.lineWidth = focusHighlight ? 1.8 : 1.1;
     }
-    apertureCtx.setLineDash([6, 5]);
+    apertureCtx.setLineDash([4 + (1 - focusSharpness) * 6, 4]);
     apertureCtx.beginPath();
     apertureCtx.arc(cx, cy, reticleR, 0, Math.PI * 2);
     apertureCtx.stroke();
     apertureCtx.setLineDash([]);
 
-    // Central focus pip & micro-crosshair
+    // Central focus pip & split-prism micro-crosshair
     const crossSpan = Math.min(18, Math.max(9, openR * 0.25));
+    const prismOffset = (1 - focusSharpness) * 3.5;
     apertureCtx.strokeStyle = focusHighlight
       ? 'rgba(255, 224, 140, 0.95)'
-      : 'rgba(223, 180, 98, 0.68)';
+      : 'rgba(223, 180, 98, 0.72)';
     apertureCtx.lineWidth = 1.25;
     apertureCtx.beginPath();
-    apertureCtx.moveTo(cx - crossSpan, cy);
-    apertureCtx.lineTo(cx - 4, cy);
-    apertureCtx.moveTo(cx + 4, cy);
-    apertureCtx.lineTo(cx + crossSpan, cy);
+    apertureCtx.moveTo(cx - crossSpan, cy - prismOffset);
+    apertureCtx.lineTo(cx - 4, cy - prismOffset);
+    apertureCtx.moveTo(cx + 4, cy + prismOffset);
+    apertureCtx.lineTo(cx + crossSpan, cy + prismOffset);
     apertureCtx.moveTo(cx, cy - crossSpan);
     apertureCtx.lineTo(cx, cy - 4);
     apertureCtx.moveTo(cx, cy + 4);
@@ -1053,6 +1109,8 @@
     // Phase 2, 3 & 4: Mechanical Iris, Player Controls & Game Architecture
     const openingInput = document.getElementById('aperture-opening');
     const fstopLabel = document.getElementById('aperture-fstop');
+    const focusInput = document.getElementById('aperture-focus');
+    const focusValLabel = document.getElementById('aperture-focus-val');
     const targetReadout = document.getElementById('target-readout');
     const captureCountEl = document.getElementById('capture-count');
     const galleryGridEl = document.getElementById('gallery-grid');
@@ -1107,8 +1165,13 @@
       state.aperture.opening = Math.min(1, Math.max(0, nextVal));
       openingInput.value = String(Math.round(state.aperture.opening * 100));
       fstopLabel.textContent = formatFStop(state.aperture.opening);
-      redrawAperture();
       updateGameHud();
+    };
+
+    const setFocusDepth = (nextVal) => {
+      state.aperture.focusDepth = Math.min(1, Math.max(0, nextVal));
+      focusInput.value = String(Math.round(state.aperture.focusDepth * 100));
+      focusValLabel.textContent = `${focusInput.value}%`;
     };
 
     const setBladeCount = (count) => {
@@ -1330,6 +1393,7 @@
         }
       }
 
+      state.aperture.shutterKick = Math.min(0.14, state.aperture.opening * 0.45);
       updateGameHud();
       sheetEl.classList.remove('is-capturing');
       void sheetEl.offsetWidth;
@@ -1349,6 +1413,10 @@
 
     openingInput.addEventListener('input', () => {
       setApertureOpening(Number(openingInput.value) / 100);
+    });
+
+    focusInput.addEventListener('input', () => {
+      setFocusDepth(Number(focusInput.value) / 100);
     });
 
     document.querySelectorAll('[data-blades]').forEach((btn) => {
@@ -1453,9 +1521,10 @@
       if (!state.aperture.active) return;
       e.preventDefault();
       const dir = e.deltaY < 0 ? 1 : -1;
-      if (e.altKey) {
-        state.aperture.ringSpin += dir * (Math.PI / 30);
-        redrawAperture();
+      if (e.ctrlKey) {
+        setFocusDepth(state.aperture.focusDepth + dir * 0.05);
+      } else if (e.altKey) {
+        state.aperture.ringSpin += dir * (Math.PI / 24);
       } else {
         setApertureOpening(state.aperture.opening + dir * 0.04);
       }
@@ -1566,6 +1635,47 @@
         if (keysDown.has('e')) {
           state.aperture.ringSpin += spinSpeed;
           apertureChanged = true;
+        }
+        if (keysDown.has('z')) {
+          setFocusDepth(state.aperture.focusDepth - 0.65 * dt);
+          apertureChanged = true;
+        }
+        if (keysDown.has('x')) {
+          setFocusDepth(state.aperture.focusDepth + 0.65 * dt);
+          apertureChanged = true;
+        }
+
+        // Smooth exponential mechanical damping for blades, focus, and ring rotation
+        const damp = 1 - Math.exp(-16 * dt);
+        const fastDamp = 1 - Math.exp(-22 * dt);
+        const ap = state.aperture;
+
+        const dOpen = ap.opening - ap.renderOpening;
+        const dSpin = ap.ringSpin - ap.renderRingSpin;
+        const dFx = ap.focusX - ap.renderFocusX;
+        const dFy = ap.focusY - ap.renderFocusY;
+        const dFocus = ap.focusDepth - ap.renderFocusDepth;
+
+        if (Math.abs(dOpen) > 0.0002) { ap.renderOpening += dOpen * damp; apertureChanged = true; }
+        else ap.renderOpening = ap.opening;
+
+        if (Math.abs(dSpin) > 0.0002) { ap.renderRingSpin += dSpin * damp; apertureChanged = true; }
+        else ap.renderRingSpin = ap.ringSpin;
+
+        if (Math.abs(dFx) > 0.0002) { ap.renderFocusX += dFx * damp; apertureChanged = true; }
+        else ap.renderFocusX = ap.focusX;
+
+        if (Math.abs(dFy) > 0.0002) { ap.renderFocusY += dFy * damp; apertureChanged = true; }
+        else ap.renderFocusY = ap.focusY;
+
+        if (Math.abs(dFocus) > 0.0002) { ap.renderFocusDepth += dFocus * damp; apertureChanged = true; }
+        else ap.renderFocusDepth = ap.focusDepth;
+
+        if (ap.shutterKick > 0.0005) {
+          ap.shutterKick *= (1 - fastDamp);
+          apertureChanged = true;
+        } else {
+          ap.shutterKick = 0;
         }
 
         if (apertureChanged) {
