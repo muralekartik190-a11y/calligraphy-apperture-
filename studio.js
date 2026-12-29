@@ -91,11 +91,11 @@
   });
 
   const LEVELS = [
-    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false, spillCount: 0, spillSpeed: 0 },
-    { id: 2, name: 'Nocturnal', targets: [2, 4, 5], blades: 12, timeLimit: 85, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65, driftSpeed: 0.012, requireSequence: true, spillCount: 2, spillSpeed: 0.09 },
-    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 72, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78, driftSpeed: 0.022, requireSequence: true, spillCount: 3, spillSpeed: 0.13 },
-    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 65, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true, spillCount: 4, spillSpeed: 0.17 },
-    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 60, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.90, driftSpeed: 0.042, requireSequence: true, spillCount: 5, spillSpeed: 0.21 }
+    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false, spillCount: 0, spillSpeed: 0, splitLanes: false },
+    { id: 2, name: 'Nocturnal', targets: [1, 2, 3, 4], blades: 12, timeLimit: 95, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65, driftSpeed: 0.014, requireSequence: true, spillCount: 2, spillSpeed: 0.09, splitLanes: true },
+    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 72, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78, driftSpeed: 0.022, requireSequence: true, spillCount: 3, spillSpeed: 0.13, splitLanes: false },
+    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 65, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true, spillCount: 4, spillSpeed: 0.17, splitLanes: false },
+    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 60, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.90, driftSpeed: 0.042, requireSequence: true, spillCount: 5, spillSpeed: 0.21, splitLanes: false }
   ];
 
   const PROGRESS_KEY = 'parchment_aperture_progress_v1';
@@ -308,6 +308,34 @@
       guidesCtx.restore();
     }
 
+    // Phase 14: Split-Lane Environment Overlay (Level 2: Nocturnal)
+    const activeLevel = LEVELS[game.levelIndex];
+    if (game.state !== GAME_STATES.MENU && activeLevel && activeLevel.splitLanes) {
+      const midX = w * 0.5;
+      const isDark = state.paper === 'charcoal';
+      const seamColor = isDark ? 'rgba(223, 180, 98, 0.52)' : 'rgba(110, 72, 32, 0.45)';
+      guidesCtx.save();
+      guidesCtx.strokeStyle = seamColor;
+      guidesCtx.lineWidth = 2;
+      guidesCtx.beginPath();
+      guidesCtx.moveTo(midX, 24);
+      guidesCtx.lineTo(midX, h - 24);
+      guidesCtx.stroke();
+
+      guidesCtx.lineWidth = 1;
+      guidesCtx.setLineDash([5, 5]);
+      guidesCtx.strokeRect(24, 24, midX - 36, h - 48);
+      guidesCtx.strokeRect(midX + 12, 24, midX - 36, h - 48);
+      guidesCtx.setLineDash([]);
+
+      guidesCtx.fillStyle = isDark ? 'rgba(223, 180, 98, 0.72)' : 'rgba(84, 52, 22, 0.65)';
+      guidesCtx.font = '600 11px Cinzel, Georgia, serif';
+      guidesCtx.textAlign = 'center';
+      guidesCtx.fillText('LANE I · WEST FOLIO', midX * 0.5, 42);
+      guidesCtx.fillText('LANE II · EAST FOLIO', midX + midX * 0.5, 42);
+      guidesCtx.restore();
+    }
+
     guidesCtx.restore();
   }
 
@@ -479,22 +507,44 @@
     game.spillCooldown = 0;
     const count = level.spillCount || 0;
     for (let i = 0; i < count; i++) {
-      const aIdx = level.targets[i % level.targets.length];
-      const bIdx = level.targets[(i + 1) % level.targets.length];
-      const a = TARGETS[aIdx];
-      const b = TARGETS[bIdx];
-      const midX = (a.baseX + b.baseX) * 0.5;
-      const midY = (a.baseY + b.baseY) * 0.5;
-      const angle = Math.atan2(b.baseY - a.baseY, b.baseX - a.baseX) + (i % 2 === 0 ? 0.45 : -0.45);
-      const speed = level.spillSpeed || 0.1;
-      game.spills.push({
-        x: Math.min(0.84, Math.max(0.16, midX)),
-        y: Math.min(0.82, Math.max(0.18, midY)),
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        rNorm: 0.042 + (i % 2) * 0.01,
-        seed: i * 1.9 + 0.7
-      });
+      if (level.splitLanes) {
+        const isLeft = i % 2 === 0;
+        const minX = isLeft ? 0.14 : 0.56;
+        const maxX = isLeft ? 0.44 : 0.86;
+        const startX = (minX + maxX) * 0.5;
+        const startY = isLeft ? 0.50 : 0.48;
+        const speed = level.spillSpeed || 0.09;
+        const ang = isLeft ? 0.65 : -2.35;
+        game.spills.push({
+          x: startX,
+          y: startY,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          minX,
+          maxX,
+          rNorm: 0.044,
+          seed: i * 1.9 + 0.7
+        });
+      } else {
+        const aIdx = level.targets[i % level.targets.length];
+        const bIdx = level.targets[(i + 1) % level.targets.length];
+        const a = TARGETS[aIdx];
+        const b = TARGETS[bIdx];
+        const midX = (a.baseX + b.baseX) * 0.5;
+        const midY = (a.baseY + b.baseY) * 0.5;
+        const angle = Math.atan2(b.baseY - a.baseY, b.baseX - a.baseX) + (i % 2 === 0 ? 0.45 : -0.45);
+        const speed = level.spillSpeed || 0.1;
+        game.spills.push({
+          x: Math.min(0.84, Math.max(0.16, midX)),
+          y: Math.min(0.82, Math.max(0.18, midY)),
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          minX: 0.14,
+          maxX: 0.86,
+          rNorm: 0.042 + (i % 2) * 0.01,
+          seed: i * 1.9 + 0.7
+        });
+      }
     }
   }
 
@@ -1390,9 +1440,11 @@
         const expectedIdx = level.requireSequence
           ? level.targets[player.capturedTargets.size]
           : state.aperture.targetIndex;
-        const seqName = TARGETS[expectedIdx]?.name || activeTarget.name;
+        const expectedTarget = TARGETS[expectedIdx] || activeTarget;
+        const seqName = expectedTarget.name;
+        const laneTag = level.splitLanes ? (expectedTarget.x < 0.5 ? ' [Lane I]' : ' [Lane II]') : '';
         objectiveTextEl.innerHTML = level.requireSequence
-          ? `Sequence (${player.capturedTargets.size + 1}/${level.targets.length}): Capture <strong>${seqName}</strong> (<kbd>SHARP</kbd>)`
+          ? `Sequence (${player.capturedTargets.size + 1}/${level.targets.length})${laneTag}: Capture <strong>${seqName}</strong> (<kbd>SHARP</kbd>)`
           : `Frame <strong>${activeTarget.name}</strong> cleanly (<kbd>SHARP</kbd>) (${player.capturedTargets.size}/${level.targets.length}).`;
       }
     };
@@ -1523,6 +1575,7 @@
       });
       spawnLevelSpills(level);
       const rect = sheetEl.getBoundingClientRect();
+      renderGuides(rect.width, rect.height);
       renderSpills(rect.width, rect.height, performance.now());
       setBladeCount(level.blades);
       if (game.levelIndex === 0) {
@@ -2015,7 +2068,9 @@
               if (player.capturedTargets.has(idx)) return;
               const t = TARGETS[idx];
               const radius = level.driftSpeed * 1.6;
-              t.x = Math.min(0.84, Math.max(0.16, t.baseX + Math.cos(phase + order * 1.7) * radius));
+              const minTx = level.splitLanes ? (t.baseX < 0.5 ? 0.14 : 0.56) : 0.16;
+              const maxTx = level.splitLanes ? (t.baseX < 0.5 ? 0.44 : 0.86) : 0.84;
+              t.x = Math.min(maxTx, Math.max(minTx, t.baseX + Math.cos(phase + order * 1.7) * radius));
               t.y = Math.min(0.82, Math.max(0.18, t.baseY + Math.sin(phase * 1.3 + order * 2.1) * radius));
             });
             renderTargets(rect.width, rect.height);
@@ -2031,7 +2086,9 @@
             game.spills.forEach((s) => {
               s.x += s.vx * dt;
               s.y += s.vy * dt;
-              if (s.x < 0.14 || s.x > 0.86) { s.vx *= -1; s.x = Math.min(0.86, Math.max(0.14, s.x)); }
+              const minX = s.minX ?? 0.14;
+              const maxX = s.maxX ?? 0.86;
+              if (s.x < minX || s.x > maxX) { s.vx *= -1; s.x = Math.min(maxX, Math.max(minX, s.x)); }
               if (s.y < 0.16 || s.y > 0.84) { s.vy *= -1; s.y = Math.min(0.84, Math.max(0.16, s.y)); }
 
               const sx = s.x * rect.width;
