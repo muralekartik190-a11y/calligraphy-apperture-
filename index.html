@@ -238,7 +238,10 @@
           <div class="hud-left">
             <span class="hud-badge" id="hud-level">Level 1/4 · Apprentice</span>
             <span class="hud-stat">Targets: <strong id="hud-targets">0/2</strong></span>
-            <span class="hud-stat">Time: <strong id="hud-timer">--</strong></span>
+            <div class="illumination-meter" id="illumination-meter" title="Available studio illumination">
+              <span class="hud-stat">Light: <strong id="hud-timer">100%</strong></span>
+              <span class="illum-track" aria-hidden="true"><span class="illum-fill" id="illum-fill"></span></span>
+            </div>
           </div>
           <div class="hud-center">
             <span class="lock-pill" id="hud-lock-pill" data-lock="out-of-range">Alignment: 0%</span>

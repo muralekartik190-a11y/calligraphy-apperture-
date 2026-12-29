@@ -117,6 +117,7 @@
     state: GAME_STATES.MENU,
     levelIndex: 0,
     timeLeft: LEVELS[0].timeLimit,
+    illumination: 1.0,
     lastFrameTime: 0,
     rafId: null,
     collision: { isColliding: false, isLocked: false, alignmentPct: 0, collisionState: 'out-of-range' }
@@ -1196,6 +1197,8 @@
     const hudLevelEl = document.getElementById('hud-level');
     const hudTargetsEl = document.getElementById('hud-targets');
     const hudTimerEl = document.getElementById('hud-timer');
+    const illumMeterEl = document.getElementById('illumination-meter');
+    const illumFillEl = document.getElementById('illum-fill');
     const hudLockPill = document.getElementById('hud-lock-pill');
     const hudScoreEl = document.getElementById('hud-score');
     const hudComboEl = document.getElementById('hud-combo');
@@ -1219,9 +1222,18 @@
       const level = LEVELS[game.levelIndex];
       hudLevelEl.textContent = `Level ${level.id}/${LEVELS.length} · ${level.name}`;
       hudTargetsEl.textContent = `${player.capturedTargets.size}/${level.targets.length}`;
+      const illumPct = Math.round(game.illumination * 100);
       hudTimerEl.textContent = game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED
-        ? `${Math.ceil(game.timeLeft)}s`
-        : '--';
+        ? `${illumPct}%`
+        : '100%';
+      illumFillEl.style.width = `${game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED ? illumPct : 100}%`;
+      illumMeterEl.classList.toggle('is-low', (game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED) && game.illumination <= 0.25);
+
+      const candleLevel = (game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED)
+        ? Math.max(0.08, game.illumination)
+        : 1;
+      document.documentElement.style.setProperty('--candle-opacity', state.warmthOn ? String(candleLevel) : '0.15');
+
       hudScoreEl.textContent = String(player.score);
       hudComboEl.textContent = `x${player.combo}`;
       hudBestEl.textContent = String(player.progress.highScore);
@@ -1294,9 +1306,9 @@
         btnGamePrimary.textContent = 'Play Again';
         btnGameSecondary.textContent = 'Free Studio';
       } else if (mode === 'TIMEOUT') {
-        gameDialogTitle.textContent = 'Time Expired';
+        gameDialogTitle.textContent = 'Illumination Faded';
         gameStarsEl.textContent = '☆ ☆ ☆';
-        gameDialogDesc.textContent = `The candle burned down on Level ${level.id}: ${level.name}.`;
+        gameDialogDesc.textContent = `The studio candle burned out on Level ${level.id}: ${level.name}.`;
         btnGamePrimary.textContent = 'Retry Level';
         btnGameSecondary.textContent = 'Free Studio';
       } else {
@@ -1321,6 +1333,7 @@
       const level = LEVELS[game.levelIndex];
       game.state = GAME_STATES.PLAYING;
       game.timeLeft = level.timeLimit;
+      game.illumination = 1.0;
       player.levelScore = 0;
       player.combo = 1;
       player.capturedTargets.clear();
@@ -1470,8 +1483,10 @@
         const minAccept = game.levelIndex === 0 ? 'SOFT' : 'SHARP';
         const accepted = collision.sharpnessClass === 'SHARP' || (minAccept === 'SOFT' && collision.sharpnessClass === 'SOFT');
 
-        if (level.targets.includes(state.aperture.targetIndex) && collision.isColliding && accepted) {
+        if (level.targets.includes(state.aperture.targetIndex) && collision.isLocked && accepted) {
           player.capturedTargets.add(state.aperture.targetIndex);
+          game.illumination = Math.min(1.0, game.illumination + 0.10);
+          game.timeLeft = Math.min(level.timeLimit, game.illumination * level.timeLimit);
           if (player.capturedTargets.size >= level.targets.length) {
             completeLevel(false);
           } else {
@@ -1480,8 +1495,14 @@
               switchTarget(nextUncaptured, true);
             }
           }
-        } else if (!accepted && collision.isColliding) {
-          announce(`${collision.sharpnessClass} capture (${collision.focusScorePct}%) — align & sharpen focus for a SHARP capture`);
+        } else {
+          game.illumination = Math.max(0, game.illumination - 0.08);
+          game.timeLeft = game.illumination * level.timeLimit;
+          player.combo = 1;
+          announce(`Misaligned capture (${collision.focusScorePct}%) — -8% illumination. Align & lock target first.`);
+          if (game.illumination <= 0) {
+            completeLevel(true);
+          }
         }
       }
 
@@ -1776,12 +1797,14 @@
         }
 
         if (game.state === GAME_STATES.PLAYING) {
-          const prevSec = Math.ceil(game.timeLeft);
-          game.timeLeft = Math.max(0, game.timeLeft - dt);
-          if (Math.ceil(game.timeLeft) !== prevSec) {
+          const level = LEVELS[game.levelIndex];
+          const prevPct = Math.round(game.illumination * 100);
+          game.illumination = Math.max(0, game.illumination - dt / level.timeLimit);
+          game.timeLeft = game.illumination * level.timeLimit;
+          if (Math.round(game.illumination * 100) !== prevPct) {
             updateGameHud();
           }
-          if (game.timeLeft <= 0) {
+          if (game.illumination <= 0) {
             completeLevel(true);
           }
         }
