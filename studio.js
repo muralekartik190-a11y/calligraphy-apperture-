@@ -91,11 +91,11 @@
   });
 
   const LEVELS = [
-    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false, spillCount: 0, spillSpeed: 0, splitLanes: false },
-    { id: 2, name: 'Nocturnal', targets: [1, 2, 3, 4, 6, 7], blades: 12, timeLimit: 68, lockDist: 18, minFit: 0.70, maxFit: 1.52, minFocus: 0.72, driftSpeed: 0.016, requireSequence: true, spillCount: 2, spillSpeed: 0.11, splitLanes: true },
-    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 72, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78, driftSpeed: 0.022, requireSequence: true, spillCount: 3, spillSpeed: 0.13, splitLanes: false },
-    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 65, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86, driftSpeed: 0.032, requireSequence: true, spillCount: 4, spillSpeed: 0.17, splitLanes: false },
-    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 60, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.90, driftSpeed: 0.042, requireSequence: true, spillCount: 5, spillSpeed: 0.21, splitLanes: false }
+    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40, driftSpeed: 0, requireSequence: false, spillCount: 0, spillSpeed: 0, hazardChaos: 0, splitLanes: false },
+    { id: 2, name: 'Nocturnal', targets: [1, 2, 3, 4, 6, 7], blades: 12, timeLimit: 68, lockDist: 18, minFit: 0.70, maxFit: 1.52, minFocus: 0.72, driftSpeed: 0.016, requireSequence: true, spillCount: 2, spillSpeed: 0.12, hazardChaos: 0.35, splitLanes: true },
+    { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 60, lockDist: 14, minFit: 0.76, maxFit: 1.38, minFocus: 0.80, driftSpeed: 0.025, requireSequence: true, spillCount: 4, spillSpeed: 0.16, hazardChaos: 0.75, splitLanes: true },
+    { id: 4, name: 'Illuminator', targets: [5, 6, 7, 3, 2], blades: 16, timeLimit: 55, lockDist: 10, minFit: 0.82, maxFit: 1.28, minFocus: 0.88, driftSpeed: 0.034, requireSequence: true, spillCount: 5, spillSpeed: 0.21, hazardChaos: 1.15, splitLanes: true },
+    { id: 5, name: 'Grand Master', targets: [7, 6, 5, 4, 3, 2], blades: 16, timeLimit: 52, lockDist: 8, minFit: 0.86, maxFit: 1.22, minFocus: 0.92, driftSpeed: 0.044, requireSequence: true, spillCount: 6, spillSpeed: 0.25, hazardChaos: 1.5, splitLanes: true }
   ];
 
   const PROGRESS_KEY = 'parchment_aperture_progress_v1';
@@ -521,14 +521,15 @@
     game.spillCooldown = 0;
     const count = level.spillCount || 0;
     for (let i = 0; i < count; i++) {
+      const speed = (level.spillSpeed || 0.1) * (1 + (i % 3) * 0.12);
       if (level.splitLanes) {
+        const isCrossSweeper = i >= 4 || (count >= 4 && i === count - 1);
         const isLeft = i % 2 === 0;
-        const minX = isLeft ? 0.14 : 0.56;
-        const maxX = isLeft ? 0.44 : 0.86;
-        const startX = (minX + maxX) * 0.5;
-        const startY = isLeft ? 0.50 : 0.48;
-        const speed = level.spillSpeed || 0.09;
-        const ang = isLeft ? 0.65 : -2.35;
+        const minX = isCrossSweeper ? 0.14 : (isLeft ? 0.14 : 0.56);
+        const maxX = isCrossSweeper ? 0.86 : (isLeft ? 0.44 : 0.86);
+        const startX = isCrossSweeper ? 0.50 : (minX + maxX) * 0.5;
+        const startY = isCrossSweeper ? 0.35 + (i % 2) * 0.3 : (isLeft ? 0.50 : 0.48);
+        const ang = isCrossSweeper ? (0.35 + i * 0.8) : (isLeft ? 0.65 : -2.35);
         game.spills.push({
           x: startX,
           y: startY,
@@ -536,7 +537,8 @@
           vy: Math.sin(ang) * speed,
           minX,
           maxX,
-          rNorm: 0.044,
+          crossLane: isCrossSweeper,
+          rNorm: isCrossSweeper ? 0.048 : 0.043,
           seed: i * 1.9 + 0.7
         });
       } else {
@@ -603,6 +605,16 @@
       spillsCtx.beginPath();
       spillsCtx.ellipse(-baseR * 0.28, -baseR * 0.28, baseR * 0.24, baseR * 0.12, -0.6, 0, Math.PI * 2);
       spillsCtx.fill();
+
+      if (s.crossLane) {
+        spillsCtx.strokeStyle = 'rgba(255, 118, 117, 0.45)';
+        spillsCtx.lineWidth = 1.4;
+        spillsCtx.setLineDash([4, 4]);
+        spillsCtx.beginPath();
+        spillsCtx.arc(0, 0, baseR * 1.18, 0, Math.PI * 2);
+        spillsCtx.stroke();
+        spillsCtx.setLineDash([]);
+      }
       spillsCtx.restore();
     });
   }
@@ -2103,9 +2115,21 @@
             const { cx, cy } = getApertureMetrics(rect.width, rect.height);
             let spillHit = false;
 
+            const chaos = level.hazardChaos || 0;
+            const surge = chaos > 0 ? 1 + 0.35 * Math.sin(timestamp * 0.004) : 1;
+
             game.spills.forEach((s) => {
-              s.x += s.vx * dt;
-              s.y += s.vy * dt;
+              if (chaos > 0) {
+                const steer = Math.sin(timestamp * 0.0032 + s.seed * 3.1) * chaos * dt;
+                const cosS = Math.cos(steer);
+                const sinS = Math.sin(steer);
+                const nvx = s.vx * cosS - s.vy * sinS;
+                const nvy = s.vx * sinS + s.vy * cosS;
+                s.vx = nvx;
+                s.vy = nvy;
+              }
+              s.x += s.vx * surge * dt;
+              s.y += s.vy * surge * dt;
               const minX = s.minX ?? 0.14;
               const maxX = s.maxX ?? 0.86;
               if (s.x < minX || s.x > maxX) { s.vx *= -1; s.x = Math.min(maxX, Math.max(minX, s.x)); }
