@@ -956,6 +956,22 @@ body.is-moving-focus .ink-interactive {
   backdrop-filter: blur(14px);
 }
 
+.studio-dialog.is-victory {
+  border-color: rgba(110, 231, 160, 0.58);
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.78), 0 0 38px rgba(110, 231, 160, 0.16);
+}
+
+.studio-dialog.is-defeat {
+  border-color: rgba(255, 118, 117, 0.62);
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.78), 0 0 38px rgba(220, 60, 45, 0.18);
+}
+
+.studio-dialog.is-defeat .dialog-header h2,
+.studio-dialog.is-defeat .game-stars {
+  color: #ff9c8a;
+  text-shadow: 0 0 18px rgba(255, 118, 117, 0.35);
+}
+
 .studio-dialog::backdrop {
   background: rgba(8, 5, 3, 0.72);
   backdrop-filter: blur(3px);

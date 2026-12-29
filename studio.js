@@ -87,7 +87,8 @@
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
-    VICTORY: 'VICTORY'
+    VICTORY: 'VICTORY',
+    DEFEAT: 'DEFEAT'
   });
 
   const LEVELS = [
@@ -1477,13 +1478,15 @@
 
       btnGamePause.disabled = game.state !== GAME_STATES.PLAYING && game.state !== GAME_STATES.PAUSED;
       btnGamePause.textContent = game.state === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
-      btnGameAction.textContent = game.state === GAME_STATES.PLAYING ? 'Restart' : 'Start Trial';
+      btnGameAction.textContent = (game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED) ? 'Restart' : 'Start Trial';
 
       const activeTarget = TARGETS[state.aperture.targetIndex];
       if (game.state === GAME_STATES.MENU) {
         objectiveTextEl.innerHTML = 'Press <strong>Start Trial</strong> to begin Level 1, or sketch freely on the parchment.';
       } else if (game.state === GAME_STATES.PAUSED) {
-        objectiveTextEl.textContent = 'Trial paused — press Resume when ready.';
+        objectiveTextEl.textContent = 'Trial paused — press Resume or R to restart.';
+      } else if (game.state === GAME_STATES.DEFEAT) {
+        objectiveTextEl.textContent = 'Illumination faded — press Retry Level or R for an instant restart.';
       } else if (game.levelIndex === 0) {
         objectiveTextEl.innerHTML = collisionState === 'locked'
           ? `<strong>Locked onto ${activeTarget.name}!</strong> Press <kbd>Space</kbd> or <strong>Capture</strong>.`
@@ -1549,26 +1552,32 @@
     };
 
     const openGameModal = (mode, stars = 0, perf = null) => {
+      keysDown.clear();
       const level = LEVELS[game.levelIndex];
+      gameDialog.classList.remove('is-victory', 'is-defeat');
       if (mode === 'VICTORY') {
+        gameDialog.classList.add('is-victory');
         gameDialogTitle.textContent = 'Grand Illuminator Victory';
         gameStarsEl.textContent = '★ ★ ★';
         gameDialogDesc.textContent = `All ${LEVELS.length} Aperture Trials completed with master precision.`;
         btnGamePrimary.textContent = 'Play Again';
         btnGameSecondary.textContent = 'Free Studio';
-      } else if (mode === 'TIMEOUT') {
-        gameDialogTitle.textContent = 'Illumination Faded';
-        gameStarsEl.textContent = '☆ ☆ ☆';
-        gameDialogDesc.textContent = `The studio candle burned out on Level ${level.id}: ${level.name}.`;
-        btnGamePrimary.textContent = 'Retry Level';
+      } else if (mode === 'DEFEAT' || mode === 'TIMEOUT') {
+        gameDialog.classList.add('is-defeat');
+        gameDialogTitle.textContent = 'Defeat · Illumination Faded';
+        gameStarsEl.textContent = '✕ ✕ ✕';
+        gameDialogDesc.textContent = `The studio candle burned out on Level ${level.id}: ${level.name}. Your unlocked levels and high score are preserved.`;
+        btnGamePrimary.textContent = 'Retry Level (R)';
         btnGameSecondary.textContent = 'Free Studio';
       } else if (level.id === 1 && mode === 'LEVEL_COMPLETE') {
+        gameDialog.classList.add('is-victory');
         gameDialogTitle.textContent = 'Level One Complete · Apprentice Verified';
         gameStarsEl.textContent = '★ '.repeat(stars).trim() + ' ☆'.repeat(3 - stars);
         gameDialogDesc.textContent = 'Victory confirmed! You mastered stationary framing, aperture sizing, and silhouette capture. Level 2 (Nocturnal) is now unlocked.';
         btnGamePrimary.textContent = 'Begin Level 2';
         btnGameSecondary.textContent = 'Replay Level 1';
       } else {
+        gameDialog.classList.add('is-victory');
         gameDialogTitle.textContent = `Level ${level.id} Complete · ${level.name}`;
         gameStarsEl.textContent = '★ '.repeat(stars).trim() + ' ☆'.repeat(3 - stars);
         gameDialogDesc.textContent = 'Every target silhouette was framed and captured.';
@@ -1649,9 +1658,10 @@
         : 0;
 
       if (timedOut) {
-        game.state = GAME_STATES.PAUSED;
+        game.state = GAME_STATES.DEFEAT;
+        playSound('spill');
         updateGameHud();
-        openGameModal('TIMEOUT', 0, { accuracy, grade: 'F', illumPct: 0, illumBonus: 0 });
+        openGameModal('DEFEAT', 0, { accuracy, grade: 'F', illumPct: 0, illumBonus: 0 });
         return;
       }
 
@@ -1950,7 +1960,7 @@
 
     document.getElementById('btn-game-dialog-close').addEventListener('click', () => {
       gameDialog.close();
-      if (game.state === GAME_STATES.PAUSED) {
+      if (game.state === GAME_STATES.PAUSED || game.state === GAME_STATES.DEFEAT || game.state === GAME_STATES.VICTORY || game.state === GAME_STATES.LEVEL_COMPLETE) {
         game.state = GAME_STATES.MENU;
         updateGameHud();
       }
@@ -1991,9 +2001,19 @@
 
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (galleryDialog.open || controlsDialog.open || gameDialog.open) return;
+      if (galleryDialog.open || controlsDialog.open) return;
 
       const key = e.key.toLowerCase();
+      if (key === 'r' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        if (gameDialog.open) gameDialog.close();
+        keysDown.clear();
+        startLevel(game.levelIndex);
+        showFeedback(`Instant Restart · Level ${LEVELS[game.levelIndex].id}`, 'good');
+        return;
+      }
+
+      if (gameDialog.open) return;
       keysDown.add(key);
       if (e.shiftKey) keysDown.add('shift');
 
