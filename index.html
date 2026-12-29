@@ -255,7 +255,10 @@
           </div>
           <div class="hud-right">
             <span class="hud-stat">Score: <strong id="hud-score">0</strong></span>
-            <span class="hud-stat">Combo: <strong id="hud-combo">x1</strong></span>
+            <div class="combo-meter" id="combo-meter" title="Precision combo streak timer">
+              <span class="hud-stat">Combo: <strong id="hud-combo">x1</strong></span>
+              <span class="combo-track" aria-hidden="true"><span class="combo-fill" id="combo-fill"></span></span>
+            </div>
             <span class="hud-stat">Best: <strong id="hud-best">0</strong></span>
             <button type="button" id="btn-game-action" class="icon-btn icon-btn-primary icon-btn-compact">Start Trial</button>
             <button type="button" id="btn-game-pause" class="icon-btn icon-btn-compact" disabled>Pause</button>

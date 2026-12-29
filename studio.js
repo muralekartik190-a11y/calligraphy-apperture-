@@ -134,6 +134,8 @@
     levelScore: 0,
     combo: 1,
     bestCombo: 1,
+    comboTimer: 0,
+    comboMaxTime: 9.0,
     attempts: 0,
     sharpHits: 0,
     softHits: 0,
@@ -1378,6 +1380,8 @@
     const hudLockPill = document.getElementById('hud-lock-pill');
     const hudScoreEl = document.getElementById('hud-score');
     const hudComboEl = document.getElementById('hud-combo');
+    const comboMeterEl = document.getElementById('combo-meter');
+    const comboFillEl = document.getElementById('combo-fill');
     const hudBestEl = document.getElementById('hud-best');
     const btnGameAction = document.getElementById('btn-game-action');
     const btnGamePause = document.getElementById('btn-game-pause');
@@ -1437,6 +1441,9 @@
 
       hudScoreEl.textContent = String(player.score);
       hudComboEl.textContent = `x${player.combo}`;
+      const comboPct = player.combo > 1 ? Math.round((player.comboTimer / player.comboMaxTime) * 100) : 0;
+      comboFillEl.style.width = `${Math.max(0, Math.min(100, comboPct))}%`;
+      comboMeterEl.classList.toggle('is-hot', player.combo >= 3);
       hudBestEl.textContent = String(player.progress.highScore);
 
       const { alignmentPct, collisionState, needsFocus, sharpnessClass, obstructed } = game.collision;
@@ -1577,6 +1584,7 @@
       game.illumination = 1.0;
       player.levelScore = 0;
       player.combo = 1;
+      player.comboTimer = 0;
       player.attempts = 0;
       player.sharpHits = 0;
       player.softHits = 0;
@@ -1738,6 +1746,7 @@
         player.score += earned;
         player.levelScore += earned;
         player.combo = collision.sharpnessClass === 'SHARP' ? Math.min(8, player.combo + 1) : 1;
+        player.comboTimer = player.combo > 1 ? player.comboMaxTime : 0;
         player.bestCombo = Math.max(player.bestCombo, player.combo);
         if (player.score > player.progress.highScore) {
           player.progress.highScore = player.score;
@@ -1770,7 +1779,8 @@
           }
 
           player.capturedTargets.add(state.aperture.targetIndex);
-          game.illumination = Math.min(1.0, game.illumination + 0.10);
+          const comboTimeExt = 0.08 + player.combo * 0.02;
+          game.illumination = Math.min(1.0, game.illumination + comboTimeExt);
           game.timeLeft = Math.min(level.timeLimit, game.illumination * level.timeLimit);
           if (player.capturedTargets.size >= level.targets.length) {
             completeLevel(false);
@@ -2164,6 +2174,18 @@
           const prevPct = Math.round(game.illumination * 100);
           game.illumination = Math.max(0, game.illumination - dt / level.timeLimit);
           game.timeLeft = game.illumination * level.timeLimit;
+
+          if (player.combo > 1) {
+            player.comboTimer = Math.max(0, player.comboTimer - dt);
+            const cPct = Math.round((player.comboTimer / player.comboMaxTime) * 100);
+            comboFillEl.style.width = `${cPct}%`;
+            if (player.comboTimer <= 0) {
+              player.combo = 1;
+              updateGameHud();
+              announce('Combo streak expired');
+            }
+          }
+
           if (Math.round(game.illumination * 100) !== prevPct) {
             updateGameHud();
           }
