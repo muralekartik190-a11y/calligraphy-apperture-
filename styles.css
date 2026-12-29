@@ -424,14 +424,83 @@ body[data-bg="botanical"] .prop-botanical {
   letter-spacing: 0.02em;
 }
 
-/* Centerpiece: Parchment Sheet + Mechanical Aperture Bar */
+/* Centerpiece: Game HUD + Parchment Sheet + Mechanical Aperture Bar */
 .parchment-stage {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 10px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
-  padding: 4px 10px 0;
+  padding: 2px 10px 0;
+}
+
+.game-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  background: var(--tray-bg);
+  border: 1px solid rgba(223, 180, 98, 0.24);
+  border-radius: 11px;
+  backdrop-filter: blur(10px);
+}
+
+.hud-left,
+.hud-center,
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-badge {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--accent-gold);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(223, 180, 98, 0.14);
+  border: 1px solid rgba(223, 180, 98, 0.34);
+}
+
+.hud-stat {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-stat strong {
+  color: #fff3da;
+  font-weight: 600;
+}
+
+.lock-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(223, 180, 98, 0.28);
+  background: rgba(255, 240, 210, 0.06);
+  color: var(--text-muted);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.lock-pill[data-lock="partial"] {
+  background: rgba(255, 174, 66, 0.18);
+  border-color: rgba(255, 174, 66, 0.55);
+  color: #ffd996;
+}
+
+.lock-pill[data-lock="locked"] {
+  background: rgba(82, 196, 128, 0.22);
+  border-color: rgba(110, 231, 160, 0.65);
+  color: #c6ffe0;
 }
 
 .parchment-desk-mat {
@@ -787,6 +856,34 @@ kbd {
   gap: 6px;
   font-size: 0.7rem;
   color: var(--text-muted);
+}
+
+.game-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.game-stars {
+  font-size: 1.75rem;
+  letter-spacing: 0.2em;
+  text-align: center;
+  color: var(--accent-gold);
+  text-shadow: 0 0 18px rgba(255, 195, 80, 0.45);
+}
+
+.game-dialog-desc {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.45;
+}
+
+.game-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 /* Accessibility Focus Indicators */

@@ -72,6 +72,58 @@
     { id: 'quill', name: 'Quill Seal', x: 0.70, y: 0.67 }
   ];
 
+  const GAME_STATES = Object.freeze({
+    MENU: 'MENU',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+    VICTORY: 'VICTORY'
+  });
+
+  const LEVELS = [
+    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 12, timeLimit: 90, lockDist: 28, minFit: 0.55, maxFit: 1.95 },
+    { id: 2, name: 'Nocturnal', targets: [2, 4, 0], blades: 12, timeLimit: 75, lockDist: 22, minFit: 0.65, maxFit: 1.65 },
+    { id: 3, name: 'Astrolabe', targets: [3, 1, 2, 4], blades: 16, timeLimit: 65, lockDist: 18, minFit: 0.72, maxFit: 1.50 },
+    { id: 4, name: 'Illuminator', targets: [0, 1, 2, 3, 4], blades: 16, timeLimit: 60, lockDist: 14, minFit: 0.78, maxFit: 1.38 }
+  ];
+
+  const PROGRESS_KEY = 'parchment_aperture_progress_v1';
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(PROGRESS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch { /* ignore storage errors */ }
+    return { highScore: 0, highestLevel: 1, totalStars: 0 };
+  }
+
+  function saveProgress(prog) {
+    try {
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify(prog));
+    } catch { /* ignore storage errors */ }
+  }
+
+  const game = {
+    state: GAME_STATES.MENU,
+    levelIndex: 0,
+    timeLeft: LEVELS[0].timeLimit,
+    lastFrameTime: 0,
+    rafId: null,
+    collision: { isColliding: false, isLocked: false, alignmentPct: 0, collisionState: 'out-of-range' }
+  };
+
+  const player = {
+    score: 0,
+    levelScore: 0,
+    combo: 1,
+    bestCombo: 1,
+    capturedTargets: new Set(),
+    hasDrawnInTarget: false,
+    progress: loadProgress()
+  };
+
+  const keysDown = new Set();
+
   const sheetEl = document.getElementById('parchment-sheet');
   const paperCanvas = document.getElementById('paper-canvas');
   const guidesCanvas = document.getElementById('guides-canvas');
@@ -360,6 +412,33 @@
     return { cx, cy, outerR, housingW, innerR, openR };
   }
 
+  function checkApertureCollision(w, h) {
+    const { cx, cy, openR } = getApertureMetrics(w, h);
+    const target = TARGETS[state.aperture.targetIndex];
+    const tx = target.x * w;
+    const ty = target.y * h;
+    const targetR = Math.min(w, h) * 0.085;
+    const level = LEVELS[game.levelIndex] || LEVELS[0];
+
+    const dist = Math.hypot(cx - tx, cy - ty);
+    const maxRange = targetR + openR;
+    const isColliding = state.aperture.active && openR > 6 && dist <= maxRange;
+
+    const fitRatio = openR / Math.max(1, targetR);
+    const fitOk = fitRatio >= level.minFit && fitRatio <= level.maxFit;
+    const isLocked = isColliding && dist <= level.lockDist && fitOk;
+
+    const distScore = Math.max(0, 1 - dist / Math.max(1, targetR * 2.2));
+    const fitScore = fitOk ? 1 : Math.max(0, 1 - Math.abs(fitRatio - 1.05) * 0.75);
+    const alignmentPct = state.aperture.active
+      ? Math.round((distScore * 0.65 + fitScore * 0.35) * 100)
+      : 0;
+
+    const collisionState = isLocked ? 'locked' : isColliding ? 'partial' : 'out-of-range';
+    game.collision = { isColliding, isLocked, alignmentPct, collisionState };
+    return game.collision;
+  }
+
   function formatFStop(opening) {
     if (opening <= 0.02) return 'Closed · 0%';
     const stops = [
@@ -510,13 +589,22 @@
     apertureCtx.restore();
 
     // 4. Clearly Visible Central Focus Mechanism (Reticle + Optical Crosshair)
+    const collision = checkApertureCollision(w, h);
     const reticleR = Math.max(16, openR);
     const focusHighlight = state.aperture.moveFocus || state.aperture.isDraggingFocus;
     apertureCtx.save();
-    apertureCtx.strokeStyle = focusHighlight
-      ? 'rgba(255, 215, 110, 0.92)'
-      : 'rgba(223, 180, 98, 0.58)';
-    apertureCtx.lineWidth = focusHighlight ? 1.8 : 1.1;
+    if (collision.collisionState === 'locked') {
+      apertureCtx.strokeStyle = 'rgba(110, 231, 160, 0.92)';
+      apertureCtx.lineWidth = 2;
+    } else if (collision.collisionState === 'partial') {
+      apertureCtx.strokeStyle = 'rgba(255, 190, 92, 0.85)';
+      apertureCtx.lineWidth = 1.6;
+    } else {
+      apertureCtx.strokeStyle = focusHighlight
+        ? 'rgba(255, 215, 110, 0.92)'
+        : 'rgba(223, 180, 98, 0.58)';
+      apertureCtx.lineWidth = focusHighlight ? 1.8 : 1.1;
+    }
     apertureCtx.setLineDash([6, 5]);
     apertureCtx.beginPath();
     apertureCtx.arc(cx, cy, reticleR, 0, Math.PI * 2);
@@ -962,7 +1050,7 @@
     document.getElementById('btn-clear').addEventListener('click', clearParchment);
     document.getElementById('btn-export').addEventListener('click', exportArtworkPng);
 
-    // Phase 2 & 3: Mechanical Iris Aperture & Player Controls
+    // Phase 2, 3 & 4: Mechanical Iris, Player Controls & Game Architecture
     const openingInput = document.getElementById('aperture-opening');
     const fstopLabel = document.getElementById('aperture-fstop');
     const targetReadout = document.getElementById('target-readout');
@@ -971,15 +1059,65 @@
     const galleryDialog = document.getElementById('gallery-dialog');
     const controlsDialog = document.getElementById('controls-dialog');
 
+    const hudLevelEl = document.getElementById('hud-level');
+    const hudTargetsEl = document.getElementById('hud-targets');
+    const hudTimerEl = document.getElementById('hud-timer');
+    const hudLockPill = document.getElementById('hud-lock-pill');
+    const hudScoreEl = document.getElementById('hud-score');
+    const hudComboEl = document.getElementById('hud-combo');
+    const hudBestEl = document.getElementById('hud-best');
+    const btnGameAction = document.getElementById('btn-game-action');
+    const btnGamePause = document.getElementById('btn-game-pause');
+    const gameDialog = document.getElementById('game-dialog');
+    const gameDialogTitle = document.getElementById('game-dialog-title');
+    const gameStarsEl = document.getElementById('game-stars');
+    const gameDialogDesc = document.getElementById('game-dialog-desc');
+    const gameDialogStats = document.getElementById('game-dialog-stats');
+    const btnGamePrimary = document.getElementById('btn-game-primary');
+    const btnGameSecondary = document.getElementById('btn-game-secondary');
+
     const redrawAperture = () => {
       const rect = sheetEl.getBoundingClientRect();
       renderAperture(rect.width, rect.height);
+    };
+
+    const updateGameHud = () => {
+      const level = LEVELS[game.levelIndex];
+      hudLevelEl.textContent = `Level ${level.id}/${LEVELS.length} · ${level.name}`;
+      hudTargetsEl.textContent = `${player.capturedTargets.size}/${level.targets.length}`;
+      hudTimerEl.textContent = game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED
+        ? `${Math.ceil(game.timeLeft)}s`
+        : '--';
+      hudScoreEl.textContent = String(player.score);
+      hudComboEl.textContent = `x${player.combo}`;
+      hudBestEl.textContent = String(player.progress.highScore);
+
+      const { alignmentPct, collisionState } = game.collision;
+      hudLockPill.dataset.lock = collisionState;
+      hudLockPill.textContent = collisionState === 'locked'
+        ? `LOCKED · ${alignmentPct}%`
+        : `Alignment: ${alignmentPct}%`;
+
+      btnGamePause.disabled = game.state !== GAME_STATES.PLAYING && game.state !== GAME_STATES.PAUSED;
+      btnGamePause.textContent = game.state === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
+      btnGameAction.textContent = game.state === GAME_STATES.PLAYING ? 'Restart' : 'Start Trial';
     };
 
     const setApertureOpening = (nextVal) => {
       state.aperture.opening = Math.min(1, Math.max(0, nextVal));
       openingInput.value = String(Math.round(state.aperture.opening * 100));
       fstopLabel.textContent = formatFStop(state.aperture.opening);
+      redrawAperture();
+      updateGameHud();
+    };
+
+    const setBladeCount = (count) => {
+      state.aperture.blades = count;
+      document.querySelectorAll('[data-blades]').forEach((b) => {
+        const active = Number(b.dataset.blades) === count;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
       redrawAperture();
     };
 
@@ -992,6 +1130,8 @@
       targetReadout.textContent = `Target ${state.aperture.targetIndex + 1}/${len} · ${t.name}`;
       const rect = sheetEl.getBoundingClientRect();
       renderTargets(rect.width, rect.height);
+      redrawAperture();
+      updateGameHud();
       announce(`Switched to target ${state.aperture.targetIndex + 1}: ${t.name}`);
     };
 
@@ -1000,7 +1140,92 @@
       state.aperture.focusX = t.x;
       state.aperture.focusY = t.y;
       redrawAperture();
+      updateGameHud();
       announce(`Focus locked onto ${t.name}`);
+    };
+
+    const openGameModal = (mode, stars = 0) => {
+      const level = LEVELS[game.levelIndex];
+      if (mode === 'VICTORY') {
+        gameDialogTitle.textContent = 'Grand Illuminator Victory';
+        gameStarsEl.textContent = '★ ★ ★';
+        gameDialogDesc.textContent = 'All four Aperture Trials completed with master precision.';
+        btnGamePrimary.textContent = 'Play Again';
+        btnGameSecondary.textContent = 'Free Studio';
+      } else if (mode === 'TIMEOUT') {
+        gameDialogTitle.textContent = 'Time Expired';
+        gameStarsEl.textContent = '☆ ☆ ☆';
+        gameDialogDesc.textContent = `The candle burned down on Level ${level.id}: ${level.name}.`;
+        btnGamePrimary.textContent = 'Retry Level';
+        btnGameSecondary.textContent = 'Free Studio';
+      } else {
+        gameDialogTitle.textContent = `Level ${level.id} Complete · ${level.name}`;
+        gameStarsEl.textContent = '★ '.repeat(stars).trim() + ' ☆'.repeat(3 - stars);
+        gameDialogDesc.textContent = 'Every target silhouette was framed and captured.';
+        btnGamePrimary.textContent = 'Next Level';
+        btnGameSecondary.textContent = 'Replay Level';
+      }
+
+      gameDialogStats.innerHTML = `
+        <div class="control-row"><span>Level Score</span><strong>${player.levelScore}</strong></div>
+        <div class="control-row"><span>Total Score</span><strong>${player.score}</strong></div>
+        <div class="control-row"><span>Best Combo</span><strong>x${player.bestCombo}</strong></div>
+        <div class="control-row"><span>All-Time High Score</span><strong>${player.progress.highScore}</strong></div>
+      `;
+      if (!gameDialog.open) gameDialog.showModal();
+    };
+
+    const startLevel = (index) => {
+      game.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+      const level = LEVELS[game.levelIndex];
+      game.state = GAME_STATES.PLAYING;
+      game.timeLeft = level.timeLimit;
+      player.levelScore = 0;
+      player.combo = 1;
+      player.capturedTargets.clear();
+      if (game.levelIndex === 0) {
+        player.score = 0;
+        player.bestCombo = 1;
+      }
+
+      if (!state.aperture.active) {
+        state.aperture.active = true;
+        apertureToggleBtn.classList.add('is-active');
+        apertureToggleBtn.setAttribute('aria-pressed', 'true');
+        apertureToggleBtn.querySelector('span:last-child').textContent = 'Iris Active';
+      }
+
+      setBladeCount(level.blades);
+      switchTarget(level.targets[0], true);
+      updateGameHud();
+      announce(`Started Level ${level.id}: ${level.name}`);
+    };
+
+    const completeLevel = (timedOut = false) => {
+      if (timedOut) {
+        game.state = GAME_STATES.PAUSED;
+        updateGameHud();
+        openGameModal('TIMEOUT', 0);
+        return;
+      }
+
+      const level = LEVELS[game.levelIndex];
+      const timeBonus = Math.round(game.timeLeft * 4);
+      player.levelScore += timeBonus;
+      player.score += timeBonus;
+
+      const stars = game.timeLeft > level.timeLimit * 0.45 ? 3 : game.timeLeft > level.timeLimit * 0.2 ? 2 : 1;
+      if (player.score > player.progress.highScore) {
+        player.progress.highScore = player.score;
+      }
+      player.progress.highestLevel = Math.max(player.progress.highestLevel, Math.min(LEVELS.length, game.levelIndex + 2));
+      player.progress.totalStars += stars;
+      saveProgress(player.progress);
+
+      const isFinal = game.levelIndex >= LEVELS.length - 1;
+      game.state = isFinal ? GAME_STATES.VICTORY : GAME_STATES.LEVEL_COMPLETE;
+      updateGameHud();
+      openGameModal(isFinal ? 'VICTORY' : 'LEVEL_COMPLETE', stars);
     };
 
     const renderGallery = () => {
@@ -1043,6 +1268,7 @@
         return;
       }
 
+      const collision = checkApertureCollision(rect.width, rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const size = Math.max(64, Math.round(openR * 2 * dpr));
       const capCanvas = document.createElement('canvas');
@@ -1071,6 +1297,40 @@
       });
       renderGallery();
 
+      // Scoring & Level Progression
+      if (collision.isColliding) {
+        const base = 100;
+        const alignBonus = Math.round(collision.alignmentPct * 1.5);
+        const lockBonus = collision.isLocked ? 75 : 0;
+        const earned = (base + alignBonus + lockBonus) * player.combo;
+        player.score += earned;
+        player.levelScore += earned;
+        player.combo = collision.isLocked ? Math.min(8, player.combo + 1) : 1;
+        player.bestCombo = Math.max(player.bestCombo, player.combo);
+        if (player.score > player.progress.highScore) {
+          player.progress.highScore = player.score;
+          saveProgress(player.progress);
+        }
+      } else {
+        player.combo = 1;
+      }
+
+      if (game.state === GAME_STATES.PLAYING) {
+        const level = LEVELS[game.levelIndex];
+        if (level.targets.includes(state.aperture.targetIndex) && collision.isColliding) {
+          player.capturedTargets.add(state.aperture.targetIndex);
+          if (player.capturedTargets.size >= level.targets.length) {
+            completeLevel(false);
+          } else {
+            const nextUncaptured = level.targets.find((idx) => !player.capturedTargets.has(idx));
+            if (nextUncaptured !== undefined) {
+              switchTarget(nextUncaptured, true);
+            }
+          }
+        }
+      }
+
+      updateGameHud();
       sheetEl.classList.remove('is-capturing');
       void sheetEl.offsetWidth;
       sheetEl.classList.add('is-capturing');
@@ -1126,6 +1386,7 @@
       state.aperture.focusX = 0.5;
       state.aperture.focusY = 0.5;
       redrawAperture();
+      updateGameHud();
       announce('Central focus mechanism centered');
     });
 
@@ -1134,6 +1395,53 @@
     document.getElementById('btn-capture-silhouette').addEventListener('click', captureSilhouette);
     document.getElementById('btn-gallery').addEventListener('click', () => galleryDialog.showModal());
     document.getElementById('btn-controls-help').addEventListener('click', () => controlsDialog.showModal());
+
+    // Game HUD & Dialog Controls
+    btnGameAction.addEventListener('click', () => {
+      startLevel(game.state === GAME_STATES.PLAYING ? game.levelIndex : 0);
+    });
+
+    btnGamePause.addEventListener('click', () => {
+      if (game.state === GAME_STATES.PLAYING) {
+        game.state = GAME_STATES.PAUSED;
+        announce('Trial paused');
+      } else if (game.state === GAME_STATES.PAUSED) {
+        game.state = GAME_STATES.PLAYING;
+        game.lastFrameTime = performance.now();
+        announce('Trial resumed');
+      }
+      updateGameHud();
+    });
+
+    btnGamePrimary.addEventListener('click', () => {
+      gameDialog.close();
+      if (game.state === GAME_STATES.VICTORY) {
+        startLevel(0);
+      } else if (game.state === GAME_STATES.LEVEL_COMPLETE) {
+        startLevel(game.levelIndex + 1);
+      } else {
+        startLevel(game.levelIndex);
+      }
+    });
+
+    btnGameSecondary.addEventListener('click', () => {
+      gameDialog.close();
+      if (game.state === GAME_STATES.LEVEL_COMPLETE) {
+        startLevel(game.levelIndex);
+      } else {
+        game.state = GAME_STATES.MENU;
+        updateGameHud();
+        announce('Returned to Free Studio mode');
+      }
+    });
+
+    document.getElementById('btn-game-dialog-close').addEventListener('click', () => {
+      gameDialog.close();
+      if (game.state === GAME_STATES.PAUSED) {
+        game.state = GAME_STATES.MENU;
+        updateGameHud();
+      }
+    });
 
     // Canvas Pointer & Wheel Events
     inkCanvas.addEventListener('pointerdown', onPointerDown);
@@ -1153,7 +1461,7 @@
       }
     }, { passive: false });
 
-    // Responsive Keyboard Player Controls
+    // Responsive Keyboard Player Controls (Continuous via keysDown + Instant triggers)
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -1169,42 +1477,17 @@
 
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (galleryDialog.open || controlsDialog.open) return;
+      if (galleryDialog.open || controlsDialog.open || gameDialog.open) return;
 
       const key = e.key.toLowerCase();
-      const step = e.shiftKey ? 0.04 : 0.015;
+      keysDown.add(key);
+      if (e.shiftKey) keysDown.add('shift');
 
-      if (e.key === '[' || e.key === '-') {
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', '[', ']', '-', '='].includes(key)) {
         e.preventDefault();
-        setApertureOpening(state.aperture.opening - 0.03);
-      } else if (e.key === ']' || e.key === '=') {
-        e.preventDefault();
-        setApertureOpening(state.aperture.opening + 0.03);
-      } else if (key === 'q') {
-        e.preventDefault();
-        state.aperture.ringSpin -= Math.PI / 24;
-        redrawAperture();
-      } else if (key === 'e') {
-        e.preventDefault();
-        state.aperture.ringSpin += Math.PI / 24;
-        redrawAperture();
-      } else if (e.key === 'ArrowLeft' || key === 'a') {
-        e.preventDefault();
-        state.aperture.focusX = Math.max(0.12, state.aperture.focusX - step);
-        redrawAperture();
-      } else if (e.key === 'ArrowRight' || key === 'd') {
-        e.preventDefault();
-        state.aperture.focusX = Math.min(0.88, state.aperture.focusX + step);
-        redrawAperture();
-      } else if (e.key === 'ArrowUp' || key === 'w') {
-        e.preventDefault();
-        state.aperture.focusY = Math.max(0.12, state.aperture.focusY - step);
-        redrawAperture();
-      } else if (e.key === 'ArrowDown' || key === 's') {
-        e.preventDefault();
-        state.aperture.focusY = Math.min(0.88, state.aperture.focusY + step);
-        redrawAperture();
-      } else if (key === 'f') {
+      }
+
+      if (key === 'f') {
         e.preventDefault();
         snapFocusToTarget();
       } else if (key === 'c') {
@@ -1212,6 +1495,7 @@
         state.aperture.focusX = 0.5;
         state.aperture.focusY = 0.5;
         redrawAperture();
+        updateGameHud();
         announce('Central focus mechanism centered');
       } else if (key === 'n') {
         e.preventDefault();
@@ -1227,6 +1511,85 @@
         captureSilhouette();
       }
     });
+
+    window.addEventListener('keyup', (e) => {
+      keysDown.delete(e.key.toLowerCase());
+      if (!e.shiftKey) keysDown.delete('shift');
+    });
+
+    window.addEventListener('blur', () => keysDown.clear());
+
+    // Unified 60fps Game Animation Loop (Continuous Controls, Timer & Collision Sync)
+    function gameLoop(timestamp) {
+      if (!game.lastFrameTime) game.lastFrameTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - game.lastFrameTime) / 1000);
+      game.lastFrameTime = timestamp;
+
+      if (!document.hidden && game.state !== GAME_STATES.PAUSED) {
+        let apertureChanged = false;
+        const moveSpeed = (keysDown.has('shift') ? 0.58 : 0.28) * dt;
+        const bladeSpeed = 0.55 * dt;
+        const spinSpeed = 1.8 * dt;
+
+        if (keysDown.has('arrowleft') || keysDown.has('a')) {
+          state.aperture.focusX = Math.max(0.12, state.aperture.focusX - moveSpeed);
+          apertureChanged = true;
+        }
+        if (keysDown.has('arrowright') || keysDown.has('d')) {
+          state.aperture.focusX = Math.min(0.88, state.aperture.focusX + moveSpeed);
+          apertureChanged = true;
+        }
+        if (keysDown.has('arrowup') || keysDown.has('w')) {
+          state.aperture.focusY = Math.max(0.12, state.aperture.focusY - moveSpeed);
+          apertureChanged = true;
+        }
+        if (keysDown.has('arrowdown') || keysDown.has('s')) {
+          state.aperture.focusY = Math.min(0.88, state.aperture.focusY + moveSpeed);
+          apertureChanged = true;
+        }
+        if (keysDown.has('[') || keysDown.has('-')) {
+          state.aperture.opening = Math.max(0, state.aperture.opening - bladeSpeed);
+          openingInput.value = String(Math.round(state.aperture.opening * 100));
+          fstopLabel.textContent = formatFStop(state.aperture.opening);
+          apertureChanged = true;
+        }
+        if (keysDown.has(']') || keysDown.has('=')) {
+          state.aperture.opening = Math.min(1, state.aperture.opening + bladeSpeed);
+          openingInput.value = String(Math.round(state.aperture.opening * 100));
+          fstopLabel.textContent = formatFStop(state.aperture.opening);
+          apertureChanged = true;
+        }
+        if (keysDown.has('q')) {
+          state.aperture.ringSpin -= spinSpeed;
+          apertureChanged = true;
+        }
+        if (keysDown.has('e')) {
+          state.aperture.ringSpin += spinSpeed;
+          apertureChanged = true;
+        }
+
+        if (apertureChanged) {
+          redrawAperture();
+          updateGameHud();
+        }
+
+        if (game.state === GAME_STATES.PLAYING) {
+          const prevSec = Math.ceil(game.timeLeft);
+          game.timeLeft = Math.max(0, game.timeLeft - dt);
+          if (Math.ceil(game.timeLeft) !== prevSec) {
+            updateGameHud();
+          }
+          if (game.timeLeft <= 0) {
+            completeLevel(true);
+          }
+        }
+      }
+
+      game.rafId = requestAnimationFrame(gameLoop);
+    }
+
+    updateGameHud();
+    game.rafId = requestAnimationFrame(gameLoop);
 
     window.addEventListener('resize', resizeStudioCanvases);
     document.addEventListener('visibilitychange', syncAmbientLoop);

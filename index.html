@@ -232,8 +232,26 @@
         </div>
       </aside>
 
-      <!-- Centerpiece: 2D Parchment Sheet + Mechanical Iris Aperture -->
+      <!-- Centerpiece: 2D Parchment Sheet + Game HUD + Mechanical Iris Aperture -->
       <main class="parchment-stage" id="parchment-stage">
+        <section class="game-hud" aria-label="Game Progression and Scoring">
+          <div class="hud-left">
+            <span class="hud-badge" id="hud-level">Level 1/4 · Apprentice</span>
+            <span class="hud-stat">Targets: <strong id="hud-targets">0/2</strong></span>
+            <span class="hud-stat">Time: <strong id="hud-timer">--</strong></span>
+          </div>
+          <div class="hud-center">
+            <span class="lock-pill" id="hud-lock-pill" data-lock="out-of-range">Alignment: 0%</span>
+          </div>
+          <div class="hud-right">
+            <span class="hud-stat">Score: <strong id="hud-score">0</strong></span>
+            <span class="hud-stat">Combo: <strong id="hud-combo">x1</strong></span>
+            <span class="hud-stat">Best: <strong id="hud-best">0</strong></span>
+            <button type="button" id="btn-game-action" class="icon-btn icon-btn-primary icon-btn-compact">Start Trial</button>
+            <button type="button" id="btn-game-pause" class="icon-btn icon-btn-compact" disabled>Pause</button>
+          </div>
+        </section>
+
         <div class="parchment-desk-mat">
           <div class="parchment-sheet" id="parchment-sheet">
             <canvas id="paper-canvas" class="sheet-canvas" aria-hidden="true"></canvas>
@@ -421,6 +439,23 @@
       <div class="control-row"><span>Switch Target</span><span><kbd>N</kbd> / <kbd>P</kbd> or <kbd>1</kbd>–<kbd>5</kbd></span></div>
       <div class="control-row"><span>Capture Silhouette</span><span><kbd>Space</kbd> or <strong>Capture</strong></span></div>
       <div class="control-row"><span>Undo / Redo Ink</span><span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
+    </div>
+  </dialog>
+
+  <!-- Level / Pause / Victory Modal -->
+  <dialog id="game-dialog" class="studio-dialog" aria-labelledby="game-dialog-title">
+    <div class="dialog-header">
+      <h2 id="game-dialog-title">Level Complete</h2>
+      <button type="button" id="btn-game-dialog-close" class="icon-btn icon-btn-compact" aria-label="Close">✕</button>
+    </div>
+    <div class="game-summary">
+      <div id="game-stars" class="game-stars" aria-label="Stars earned">★ ★ ★</div>
+      <p id="game-dialog-desc" class="game-dialog-desc"></p>
+      <div id="game-dialog-stats" class="controls-list"></div>
+      <div class="game-dialog-actions">
+        <button type="button" id="btn-game-secondary" class="icon-btn">Replay Level</button>
+        <button type="button" id="btn-game-primary" class="icon-btn icon-btn-primary">Next Level</button>
+      </div>
     </div>
   </dialog>
 
