@@ -131,6 +131,12 @@
     levelScore: 0,
     combo: 1,
     bestCombo: 1,
+    attempts: 0,
+    sharpHits: 0,
+    softHits: 0,
+    misfires: 0,
+    spillHits: 0,
+    levelStartTime: 0,
     capturedTargets: new Set(),
     hasDrawnInTarget: false,
     progress: loadProgress()
@@ -1409,12 +1415,12 @@
       announce(`Focus locked onto ${t.name}`);
     };
 
-    const openGameModal = (mode, stars = 0) => {
+    const openGameModal = (mode, stars = 0, perf = null) => {
       const level = LEVELS[game.levelIndex];
       if (mode === 'VICTORY') {
         gameDialogTitle.textContent = 'Grand Illuminator Victory';
         gameStarsEl.textContent = '★ ★ ★';
-        gameDialogDesc.textContent = 'All four Aperture Trials completed with master precision.';
+        gameDialogDesc.textContent = `All ${LEVELS.length} Aperture Trials completed with master precision.`;
         btnGamePrimary.textContent = 'Play Again';
         btnGameSecondary.textContent = 'Free Studio';
       } else if (mode === 'TIMEOUT') {
@@ -1423,6 +1429,12 @@
         gameDialogDesc.textContent = `The studio candle burned out on Level ${level.id}: ${level.name}.`;
         btnGamePrimary.textContent = 'Retry Level';
         btnGameSecondary.textContent = 'Free Studio';
+      } else if (level.id === 1 && mode === 'LEVEL_COMPLETE') {
+        gameDialogTitle.textContent = 'Level One Complete · Apprentice Verified';
+        gameStarsEl.textContent = '★ '.repeat(stars).trim() + ' ☆'.repeat(3 - stars);
+        gameDialogDesc.textContent = 'Victory confirmed! You mastered stationary framing, aperture sizing, and silhouette capture. Level 2 (Nocturnal) is now unlocked.';
+        btnGamePrimary.textContent = 'Begin Level 2';
+        btnGameSecondary.textContent = 'Replay Level 1';
       } else {
         gameDialogTitle.textContent = `Level ${level.id} Complete · ${level.name}`;
         gameStarsEl.textContent = '★ '.repeat(stars).trim() + ' ☆'.repeat(3 - stars);
@@ -1431,10 +1443,15 @@
         btnGameSecondary.textContent = 'Replay Level';
       }
 
+      const accText = perf ? `${perf.accuracy}%` : '100%';
+      const gradeText = perf ? perf.grade : 'A';
+      const illumText = perf ? `${perf.illumPct}%` : `${Math.round(game.illumination * 100)}%`;
+
       gameDialogStats.innerHTML = `
-        <div class="control-row"><span>Level Score</span><strong>${player.levelScore}</strong></div>
-        <div class="control-row"><span>Total Score</span><strong>${player.score}</strong></div>
-        <div class="control-row"><span>Best Combo</span><strong>x${player.bestCombo}</strong></div>
+        <div class="control-row"><span>Performance Grade</span><strong>Grade ${gradeText} · ${accText} Accuracy</strong></div>
+        <div class="control-row"><span>Illumination Remaining</span><strong>${illumText} (+${perf ? perf.illumBonus : 0} pts)</strong></div>
+        <div class="control-row"><span>Level Score / Total</span><strong>${player.levelScore} / ${player.score}</strong></div>
+        <div class="control-row"><span>Sharp Captures / Best Combo</span><strong>${player.sharpHits} Sharp · x${player.bestCombo}</strong></div>
         <div class="control-row"><span>All-Time High Score</span><strong>${player.progress.highScore}</strong></div>
       `;
       if (!gameDialog.open) gameDialog.showModal();
@@ -1448,6 +1465,12 @@
       game.illumination = 1.0;
       player.levelScore = 0;
       player.combo = 1;
+      player.attempts = 0;
+      player.sharpHits = 0;
+      player.softHits = 0;
+      player.misfires = 0;
+      player.spillHits = 0;
+      player.levelStartTime = performance.now();
       player.capturedTargets.clear();
       if (game.levelIndex === 0) {
         player.score = 0;
@@ -1479,19 +1502,29 @@
     };
 
     const completeLevel = (timedOut = false) => {
+      const level = LEVELS[game.levelIndex];
+      const illumPct = Math.round(game.illumination * 100);
+      const accuracy = player.attempts > 0
+        ? Math.round(((player.sharpHits + player.softHits) / player.attempts) * 100)
+        : 0;
+
       if (timedOut) {
         game.state = GAME_STATES.PAUSED;
         updateGameHud();
-        openGameModal('TIMEOUT', 0);
+        openGameModal('TIMEOUT', 0, { accuracy, grade: 'F', illumPct: 0, illumBonus: 0 });
         return;
       }
 
-      const level = LEVELS[game.levelIndex];
-      const timeBonus = Math.round(game.timeLeft * 4);
-      player.levelScore += timeBonus;
-      player.score += timeBonus;
+      const illumBonus = Math.round(game.illumination * 250);
+      player.levelScore += illumBonus;
+      player.score += illumBonus;
 
-      const stars = game.timeLeft > level.timeLimit * 0.45 ? 3 : game.timeLeft > level.timeLimit * 0.2 ? 2 : 1;
+      const stars = (game.illumination >= 0.55 && accuracy >= 75) ? 3 : (game.illumination >= 0.25 ? 2 : 1);
+      const grade = stars === 3 && player.misfires === 0 ? 'S' : stars === 3 ? 'A' : stars === 2 ? 'B' : 'C';
+
+      if (game.levelIndex === 0) {
+        player.progress.level1Completed = true;
+      }
       if (player.score > player.progress.highScore) {
         player.progress.highScore = player.score;
       }
@@ -1502,7 +1535,7 @@
       const isFinal = game.levelIndex >= LEVELS.length - 1;
       game.state = isFinal ? GAME_STATES.VICTORY : GAME_STATES.LEVEL_COMPLETE;
       updateGameHud();
-      openGameModal(isFinal ? 'VICTORY' : 'LEVEL_COMPLETE', stars);
+      openGameModal(isFinal ? 'VICTORY' : 'LEVEL_COMPLETE', stars, { accuracy, grade, illumPct, illumBonus });
     };
 
     const renderGallery = () => {
@@ -1602,6 +1635,7 @@
       }
 
       if (game.state === GAME_STATES.PLAYING) {
+        player.attempts += 1;
         const level = LEVELS[game.levelIndex];
         const minAccept = game.levelIndex === 0 ? 'SOFT' : 'SHARP';
         const accepted = collision.sharpnessClass === 'SHARP' || (minAccept === 'SOFT' && collision.sharpnessClass === 'SOFT');
@@ -1614,6 +1648,9 @@
           : level.targets.includes(state.aperture.targetIndex);
 
         if (isCorrectTarget && collision.isLocked && accepted) {
+          if (collision.sharpnessClass === 'SHARP') player.sharpHits += 1;
+          else player.softHits += 1;
+
           player.capturedTargets.add(state.aperture.targetIndex);
           game.illumination = Math.min(1.0, game.illumination + 0.10);
           game.timeLeft = Math.min(level.timeLimit, game.illumination * level.timeLimit);
@@ -1626,6 +1663,7 @@
             }
           }
         } else {
+          player.misfires += 1;
           game.illumination = Math.max(0, game.illumination - 0.08);
           game.timeLeft = game.illumination * level.timeLimit;
           player.combo = 1;
