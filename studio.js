@@ -49,10 +49,13 @@
     history: [],
     historyIndex: -1,
     maxHistory: 30,
+    captures: [],
     aperture: {
       active: true,
       opening: 0.46,
       blades: 12,
+      ringSpin: 0,
+      targetIndex: 0,
       constrainInk: true,
       moveFocus: false,
       isDraggingFocus: false,
@@ -61,9 +64,18 @@
     }
   };
 
+  const TARGETS = [
+    { id: 'crest', name: 'Crest', x: 0.5, y: 0.5 },
+    { id: 'botanical', name: 'Botanical', x: 0.28, y: 0.34 },
+    { id: 'owl', name: 'Owl', x: 0.72, y: 0.34 },
+    { id: 'astrolabe', name: 'Astrolabe', x: 0.30, y: 0.67 },
+    { id: 'quill', name: 'Quill Seal', x: 0.70, y: 0.67 }
+  ];
+
   const sheetEl = document.getElementById('parchment-sheet');
   const paperCanvas = document.getElementById('paper-canvas');
   const guidesCanvas = document.getElementById('guides-canvas');
+  const targetsCanvas = document.getElementById('targets-canvas');
   const inkCanvas = document.getElementById('ink-canvas');
   const apertureCanvas = document.getElementById('aperture-canvas');
   const ambientCanvas = document.getElementById('ambient-canvas');
@@ -71,6 +83,7 @@
 
   const paperCtx = paperCanvas.getContext('2d');
   const guidesCtx = guidesCanvas.getContext('2d');
+  const targetsCtx = targetsCanvas.getContext('2d');
   const inkCtx = inkCanvas.getContext('2d');
   const apertureCtx = apertureCanvas.getContext('2d');
   const ambientCtx = ambientCanvas.getContext('2d');
@@ -100,7 +113,7 @@
       savedInk.getContext('2d').drawImage(inkCanvas, 0, 0);
     }
 
-    [paperCanvas, guidesCanvas, inkCanvas, apertureCanvas].forEach((canvas) => {
+    [paperCanvas, guidesCanvas, targetsCanvas, inkCanvas, apertureCanvas].forEach((canvas) => {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       const ctx = canvas.getContext('2d');
@@ -109,6 +122,7 @@
 
     renderPaperTexture(w, h);
     renderGuides(w, h);
+    renderTargets(w, h);
     renderAperture(w, h);
 
     if (savedInk) {
@@ -221,6 +235,119 @@
   }
 
   /* ------------------------------------------------------------------
+   * 2A. Target Silhouettes on Parchment
+   * ------------------------------------------------------------------ */
+  function drawTargetMotif(ctx, id, r) {
+    ctx.beginPath();
+    switch (id) {
+      case 'crest': {
+        // Crown & laurel silhouette
+        ctx.moveTo(-r * 0.55, r * 0.35);
+        ctx.lineTo(-r * 0.68, -r * 0.28);
+        ctx.lineTo(-r * 0.28, r * 0.02);
+        ctx.lineTo(0, -r * 0.56);
+        ctx.lineTo(r * 0.28, r * 0.02);
+        ctx.lineTo(r * 0.68, -r * 0.28);
+        ctx.lineTo(r * 0.55, r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(-r * 0.55, r * 0.44, r * 1.1, r * 0.14);
+        break;
+      }
+      case 'botanical': {
+        // Olive branch silhouette
+        ctx.moveTo(-r * 0.5, r * 0.55);
+        ctx.quadraticCurveTo(0, 0, r * 0.55, -r * 0.55);
+        ctx.lineWidth = Math.max(2, r * 0.08);
+        ctx.stroke();
+        [[-0.25, 0.22, -0.5], [0.02, -0.04, 0.5], [0.26, -0.28, -0.45]].forEach(([lx, ly, ang]) => {
+          ctx.save();
+          ctx.translate(lx * r, ly * r);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.ellipse(r * 0.2, 0, r * 0.24, r * 0.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+        break;
+      }
+      case 'owl': {
+        // Scriptorium owl silhouette
+        ctx.ellipse(0, r * 0.12, r * 0.38, r * 0.48, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.32, r * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.26, -r * 0.48);
+        ctx.lineTo(-r * 0.36, -r * 0.68);
+        ctx.lineTo(-r * 0.1, -r * 0.52);
+        ctx.moveTo(r * 0.26, -r * 0.48);
+        ctx.lineTo(r * 0.36, -r * 0.68);
+        ctx.lineTo(r * 0.1, -r * 0.52);
+        ctx.fill();
+        break;
+      }
+      case 'astrolabe': {
+        // Celestial sun & crescent medallion
+        ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(2, r * 0.09);
+        ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.46, Math.sin(a) * r * 0.46);
+          ctx.lineTo(Math.cos(a) * r * 0.68, Math.sin(a) * r * 0.68);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'quill': {
+        // Ornate quill & nib silhouette
+        ctx.moveTo(-r * 0.48, r * 0.56);
+        ctx.quadraticCurveTo(-r * 0.15, -r * 0.35, r * 0.55, -r * 0.58);
+        ctx.quadraticCurveTo(r * 0.28, r * 0.12, -r * 0.32, r * 0.42);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+    }
+  }
+
+  function renderTargets(w, h) {
+    targetsCtx.clearRect(0, 0, w, h);
+    const isDarkPaper = state.paper === 'charcoal';
+    const baseFill = isDarkPaper ? 'rgba(223, 180, 98, 0.22)' : 'rgba(66, 40, 20, 0.18)';
+    const activeFill = isDarkPaper ? 'rgba(255, 214, 120, 0.42)' : 'rgba(72, 38, 14, 0.36)';
+
+    TARGETS.forEach((target, idx) => {
+      const tx = target.x * w;
+      const ty = target.y * h;
+      const isActive = idx === state.aperture.targetIndex;
+      const r = Math.min(w, h) * 0.085;
+
+      targetsCtx.save();
+      targetsCtx.translate(tx, ty);
+      targetsCtx.fillStyle = isActive ? activeFill : baseFill;
+      targetsCtx.strokeStyle = isActive ? activeFill : baseFill;
+      drawTargetMotif(targetsCtx, target.id, r);
+
+      if (isActive) {
+        targetsCtx.strokeStyle = isDarkPaper ? 'rgba(255, 214, 120, 0.6)' : 'rgba(148, 86, 28, 0.55)';
+        targetsCtx.lineWidth = 1.25;
+        targetsCtx.setLineDash([4, 4]);
+        targetsCtx.beginPath();
+        targetsCtx.arc(0, 0, r * 0.95, 0, Math.PI * 2);
+        targetsCtx.stroke();
+      }
+      targetsCtx.restore();
+    });
+  }
+
+  /* ------------------------------------------------------------------
    * 2B. Mechanical Iris Aperture & Central Focus Mechanism
    * ------------------------------------------------------------------ */
   function getApertureMetrics(w, h) {
@@ -279,7 +406,7 @@
     const bladeChord = pinR * (n <= 8 ? 0.86 : n <= 12 ? 0.66 : 0.54);
 
     for (let i = 0; i < n; i++) {
-      const theta = (i / n) * Math.PI * 2;
+      const theta = (i / n) * Math.PI * 2 + state.aperture.ringSpin;
       apertureCtx.save();
       apertureCtx.translate(cx, cy);
       apertureCtx.rotate(theta);
@@ -756,6 +883,7 @@
         const rect = sheetEl.getBoundingClientRect();
         renderPaperTexture(rect.width, rect.height);
         renderGuides(rect.width, rect.height);
+        renderTargets(rect.width, rect.height);
         announce(`Parchment changed to ${btn.textContent}`);
       });
     });
@@ -834,10 +962,119 @@
     document.getElementById('btn-clear').addEventListener('click', clearParchment);
     document.getElementById('btn-export').addEventListener('click', exportArtworkPng);
 
-    // Phase 2: Mechanical Iris Aperture Controls
+    // Phase 2 & 3: Mechanical Iris Aperture & Player Controls
+    const openingInput = document.getElementById('aperture-opening');
+    const fstopLabel = document.getElementById('aperture-fstop');
+    const targetReadout = document.getElementById('target-readout');
+    const captureCountEl = document.getElementById('capture-count');
+    const galleryGridEl = document.getElementById('gallery-grid');
+    const galleryDialog = document.getElementById('gallery-dialog');
+    const controlsDialog = document.getElementById('controls-dialog');
+
     const redrawAperture = () => {
       const rect = sheetEl.getBoundingClientRect();
       renderAperture(rect.width, rect.height);
+    };
+
+    const setApertureOpening = (nextVal) => {
+      state.aperture.opening = Math.min(1, Math.max(0, nextVal));
+      openingInput.value = String(Math.round(state.aperture.opening * 100));
+      fstopLabel.textContent = formatFStop(state.aperture.opening);
+      redrawAperture();
+    };
+
+    const switchTarget = (deltaOrIndex, isAbsolute = false) => {
+      const len = TARGETS.length;
+      state.aperture.targetIndex = isAbsolute
+        ? ((deltaOrIndex % len) + len) % len
+        : (state.aperture.targetIndex + deltaOrIndex + len) % len;
+      const t = TARGETS[state.aperture.targetIndex];
+      targetReadout.textContent = `Target ${state.aperture.targetIndex + 1}/${len} · ${t.name}`;
+      const rect = sheetEl.getBoundingClientRect();
+      renderTargets(rect.width, rect.height);
+      announce(`Switched to target ${state.aperture.targetIndex + 1}: ${t.name}`);
+    };
+
+    const snapFocusToTarget = () => {
+      const t = TARGETS[state.aperture.targetIndex];
+      state.aperture.focusX = t.x;
+      state.aperture.focusY = t.y;
+      redrawAperture();
+      announce(`Focus locked onto ${t.name}`);
+    };
+
+    const renderGallery = () => {
+      captureCountEl.textContent = String(state.captures.length);
+      if (state.captures.length === 0) {
+        galleryGridEl.innerHTML = '<p class="gallery-empty">No silhouettes captured yet. Frame a target or calligraphy inside the iris and press <kbd>Space</kbd> or <strong>Capture</strong>.</p>';
+        return;
+      }
+      galleryGridEl.innerHTML = '';
+      state.captures.slice().reverse().forEach((cap) => {
+        const card = document.createElement('div');
+        card.className = 'gallery-card';
+
+        const img = document.createElement('img');
+        img.src = cap.url;
+        img.alt = `${cap.targetName} silhouette captured at ${cap.fstop}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'gallery-card-meta';
+        meta.innerHTML = `<span>${cap.targetName} · ${cap.fstop}</span>`;
+
+        const dl = document.createElement('a');
+        dl.href = cap.url;
+        dl.download = `silhouette-${cap.targetId}-${cap.id}.png`;
+        dl.className = 'icon-btn icon-btn-compact';
+        dl.textContent = 'Save';
+
+        meta.appendChild(dl);
+        card.appendChild(img);
+        card.appendChild(meta);
+        galleryGridEl.appendChild(card);
+      });
+    };
+
+    const captureSilhouette = () => {
+      const rect = sheetEl.getBoundingClientRect();
+      const { cx, cy, openR } = getApertureMetrics(rect.width, rect.height);
+      if (!state.aperture.active || openR < 8) {
+        announce('Open the iris aperture before capturing a silhouette');
+        return;
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const size = Math.max(64, Math.round(openR * 2 * dpr));
+      const capCanvas = document.createElement('canvas');
+      capCanvas.width = size;
+      capCanvas.height = size;
+      const ctx = capCanvas.getContext('2d');
+
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+      ctx.clip();
+
+      const sx = (cx - openR) * dpr;
+      const sy = (cy - openR) * dpr;
+      const sw = openR * 2 * dpr;
+      [paperCanvas, targetsCanvas, inkCanvas].forEach((src) => {
+        ctx.drawImage(src, sx, sy, sw, sw, 0, 0, size, size);
+      });
+
+      const target = TARGETS[state.aperture.targetIndex];
+      state.captures.push({
+        id: Date.now(),
+        url: capCanvas.toDataURL('image/png'),
+        targetId: target.id,
+        targetName: target.name,
+        fstop: formatFStop(state.aperture.opening).split(' · ')[0]
+      });
+      renderGallery();
+
+      sheetEl.classList.remove('is-capturing');
+      void sheetEl.offsetWidth;
+      sheetEl.classList.add('is-capturing');
+      announce(`Captured ${target.name} silhouette (${state.captures.length} total)`);
     };
 
     const apertureToggleBtn = document.getElementById('btn-aperture-toggle');
@@ -850,12 +1087,8 @@
       announce(state.aperture.active ? 'Mechanical iris aperture enabled' : 'Mechanical iris aperture hidden');
     });
 
-    const openingInput = document.getElementById('aperture-opening');
-    const fstopLabel = document.getElementById('aperture-fstop');
     openingInput.addEventListener('input', () => {
-      state.aperture.opening = Number(openingInput.value) / 100;
-      fstopLabel.textContent = formatFStop(state.aperture.opening);
-      redrawAperture();
+      setApertureOpening(Number(openingInput.value) / 100);
     });
 
     document.querySelectorAll('[data-blades]').forEach((btn) => {
@@ -896,21 +1129,102 @@
       announce('Central focus mechanism centered');
     });
 
-    // Canvas Pointer Events
+    document.getElementById('btn-prev-target').addEventListener('click', () => switchTarget(-1));
+    document.getElementById('btn-next-target').addEventListener('click', () => switchTarget(1));
+    document.getElementById('btn-capture-silhouette').addEventListener('click', captureSilhouette);
+    document.getElementById('btn-gallery').addEventListener('click', () => galleryDialog.showModal());
+    document.getElementById('btn-controls-help').addEventListener('click', () => controlsDialog.showModal());
+
+    // Canvas Pointer & Wheel Events
     inkCanvas.addEventListener('pointerdown', onPointerDown);
     inkCanvas.addEventListener('pointermove', onPointerMove);
     inkCanvas.addEventListener('pointerup', onPointerUp);
     inkCanvas.addEventListener('pointercancel', onPointerUp);
 
-    // Keyboard Shortcuts
+    inkCanvas.addEventListener('wheel', (e) => {
+      if (!state.aperture.active) return;
+      e.preventDefault();
+      const dir = e.deltaY < 0 ? 1 : -1;
+      if (e.altKey) {
+        state.aperture.ringSpin += dir * (Math.PI / 30);
+        redrawAperture();
+      } else {
+        setApertureOpening(state.aperture.opening + dir * 0.04);
+      }
+    }, { passive: false });
+
+    // Responsive Keyboard Player Controls
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) redoStroke();
         else undoStroke();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         redoStroke();
+        return;
+      }
+
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (galleryDialog.open || controlsDialog.open) return;
+
+      const key = e.key.toLowerCase();
+      const step = e.shiftKey ? 0.04 : 0.015;
+
+      if (e.key === '[' || e.key === '-') {
+        e.preventDefault();
+        setApertureOpening(state.aperture.opening - 0.03);
+      } else if (e.key === ']' || e.key === '=') {
+        e.preventDefault();
+        setApertureOpening(state.aperture.opening + 0.03);
+      } else if (key === 'q') {
+        e.preventDefault();
+        state.aperture.ringSpin -= Math.PI / 24;
+        redrawAperture();
+      } else if (key === 'e') {
+        e.preventDefault();
+        state.aperture.ringSpin += Math.PI / 24;
+        redrawAperture();
+      } else if (e.key === 'ArrowLeft' || key === 'a') {
+        e.preventDefault();
+        state.aperture.focusX = Math.max(0.12, state.aperture.focusX - step);
+        redrawAperture();
+      } else if (e.key === 'ArrowRight' || key === 'd') {
+        e.preventDefault();
+        state.aperture.focusX = Math.min(0.88, state.aperture.focusX + step);
+        redrawAperture();
+      } else if (e.key === 'ArrowUp' || key === 'w') {
+        e.preventDefault();
+        state.aperture.focusY = Math.max(0.12, state.aperture.focusY - step);
+        redrawAperture();
+      } else if (e.key === 'ArrowDown' || key === 's') {
+        e.preventDefault();
+        state.aperture.focusY = Math.min(0.88, state.aperture.focusY + step);
+        redrawAperture();
+      } else if (key === 'f') {
+        e.preventDefault();
+        snapFocusToTarget();
+      } else if (key === 'c') {
+        e.preventDefault();
+        state.aperture.focusX = 0.5;
+        state.aperture.focusY = 0.5;
+        redrawAperture();
+        announce('Central focus mechanism centered');
+      } else if (key === 'n') {
+        e.preventDefault();
+        switchTarget(1);
+      } else if (key === 'p') {
+        e.preventDefault();
+        switchTarget(-1);
+      } else if (/^[1-5]$/.test(e.key)) {
+        e.preventDefault();
+        switchTarget(Number(e.key) - 1, true);
+      } else if (e.code === 'Space' && tag !== 'BUTTON') {
+        e.preventDefault();
+        captureSilhouette();
       }
     });
 

@@ -238,6 +238,7 @@
           <div class="parchment-sheet" id="parchment-sheet">
             <canvas id="paper-canvas" class="sheet-canvas" aria-hidden="true"></canvas>
             <canvas id="guides-canvas" class="sheet-canvas" aria-hidden="true"></canvas>
+            <canvas id="targets-canvas" class="sheet-canvas" aria-hidden="true"></canvas>
             <canvas id="ink-canvas" class="sheet-canvas ink-interactive" role="img" aria-label="2D Parchment Calligraphy Canvas. Draw with mouse, touch, or stylus."></canvas>
             <canvas id="aperture-canvas" class="sheet-canvas aperture-layer" aria-hidden="true"></canvas>
           </div>
@@ -274,9 +275,28 @@
             <span>Move Focus</span>
           </button>
 
-          <button type="button" id="btn-center-focus" class="icon-btn" title="Snap central focus mechanism to center">
+          <button type="button" id="btn-center-focus" class="icon-btn" title="Snap central focus mechanism to center (C)">
             <span>Center</span>
           </button>
+
+          <div class="aperture-divider" aria-hidden="true"></div>
+
+          <div class="control-group" role="group" aria-label="Switch target">
+            <button type="button" id="btn-prev-target" class="icon-btn icon-btn-compact" title="Previous target (P)" aria-label="Previous target">‹</button>
+            <span id="target-readout" class="target-readout">Target 1/5 · Crest</span>
+            <button type="button" id="btn-next-target" class="icon-btn icon-btn-compact" title="Next target (N)" aria-label="Next target">›</button>
+          </div>
+
+          <button type="button" id="btn-capture-silhouette" class="icon-btn icon-btn-primary" title="Capture silhouette inside aperture (Space)">
+            <span aria-hidden="true">◉</span>
+            <span>Capture</span>
+          </button>
+
+          <button type="button" id="btn-gallery" class="icon-btn" title="View captured silhouettes">
+            <span>Silhouettes (<span id="capture-count">0</span>)</span>
+          </button>
+
+          <button type="button" id="btn-controls-help" class="icon-btn icon-btn-compact" title="Keyboard &amp; mouse controls" aria-label="Keyboard and mouse controls">?</button>
         </section>
       </main>
 
@@ -375,6 +395,34 @@
       </aside>
     </div>
   </div>
+
+  <!-- Captured Silhouettes Gallery Dialog -->
+  <dialog id="gallery-dialog" class="studio-dialog" aria-labelledby="gallery-title">
+    <div class="dialog-header">
+      <h2 id="gallery-title">Captured Silhouettes</h2>
+      <button type="button" class="icon-btn icon-btn-compact" onclick="this.closest('dialog').close()" aria-label="Close gallery">✕</button>
+    </div>
+    <div id="gallery-grid" class="gallery-grid">
+      <p class="gallery-empty">No silhouettes captured yet. Frame a target or calligraphy inside the iris and press <kbd>Space</kbd> or <strong>Capture</strong>.</p>
+    </div>
+  </dialog>
+
+  <!-- Keyboard & Mouse Controls Reference Dialog -->
+  <dialog id="controls-dialog" class="studio-dialog" aria-labelledby="controls-title">
+    <div class="dialog-header">
+      <h2 id="controls-title">Player Controls</h2>
+      <button type="button" class="icon-btn icon-btn-compact" onclick="this.closest('dialog').close()" aria-label="Close controls">✕</button>
+    </div>
+    <div class="controls-list">
+      <div class="control-row"><span>Open / Close Iris Blades</span><span><kbd>[</kbd> / <kbd>]</kbd> or <kbd>Scroll</kbd></span></div>
+      <div class="control-row"><span>Rotate Blade Ring Orientation</span><span><kbd>Q</kbd> / <kbd>E</kbd> or <kbd>Alt</kbd>+<kbd>Scroll</kbd></span></div>
+      <div class="control-row"><span>Move Central Focus</span><span><kbd>W A S D</kbd> / <kbd>Arrows</kbd> or <kbd>Shift</kbd>+<kbd>Drag</kbd></span></div>
+      <div class="control-row"><span>Snap Focus to Target / Center</span><span><kbd>F</kbd> (Target) · <kbd>C</kbd> (Center)</span></div>
+      <div class="control-row"><span>Switch Target</span><span><kbd>N</kbd> / <kbd>P</kbd> or <kbd>1</kbd>–<kbd>5</kbd></span></div>
+      <div class="control-row"><span>Capture Silhouette</span><span><kbd>Space</kbd> or <strong>Capture</strong></span></div>
+      <div class="control-row"><span>Undo / Redo Ink</span><span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
+    </div>
+  </dialog>
 
   <!-- Polite Screen-Reader Status Announcer -->
   <div id="studio-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
