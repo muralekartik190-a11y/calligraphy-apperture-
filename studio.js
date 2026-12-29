@@ -1377,7 +1377,9 @@
     const illumMeterEl = document.getElementById('illumination-meter');
     const illumFillEl = document.getElementById('illum-fill');
     const objectiveTextEl = document.getElementById('objective-text');
+    const hudFeedbackEl = document.getElementById('hud-feedback');
     const hudLockPill = document.getElementById('hud-lock-pill');
+    const hudAccuracyEl = document.getElementById('hud-accuracy');
     const hudScoreEl = document.getElementById('hud-score');
     const hudComboEl = document.getElementById('hud-combo');
     const comboMeterEl = document.getElementById('combo-meter');
@@ -1392,6 +1394,16 @@
     const gameDialogStats = document.getElementById('game-dialog-stats');
     const btnGamePrimary = document.getElementById('btn-game-primary');
     const btnGameSecondary = document.getElementById('btn-game-secondary');
+
+    let feedbackTimer = null;
+    const showFeedback = (text, tone = 'good') => {
+      hudFeedbackEl.textContent = text;
+      hudFeedbackEl.className = `hud-feedback is-visible is-${tone}`;
+      clearTimeout(feedbackTimer);
+      feedbackTimer = setTimeout(() => {
+        hudFeedbackEl.classList.remove('is-visible');
+      }, 1700);
+    };
 
     const redrawAperture = () => {
       const rect = sheetEl.getBoundingClientRect();
@@ -1426,13 +1438,20 @@
       const level = LEVELS[game.levelIndex];
       hudLevelEl.textContent = `Level ${level.id}/${LEVELS.length} · ${level.name}`;
       updateLevelSelector();
-      hudTargetsEl.textContent = `${player.capturedTargets.size}/${level.targets.length}`;
+      const remaining = Math.max(0, level.targets.length - player.capturedTargets.size);
+      hudTargetsEl.textContent = `${remaining} (${player.capturedTargets.size}/${level.targets.length})`;
       const illumPct = Math.round(game.illumination * 100);
+      const secLeft = Math.ceil(game.timeLeft);
       hudTimerEl.textContent = game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED
-        ? `${illumPct}%`
-        : '100%';
+        ? `${secLeft}s · ${illumPct}%`
+        : `${level.timeLimit}s · 100%`;
       illumFillEl.style.width = `${game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED ? illumPct : 100}%`;
       illumMeterEl.classList.toggle('is-low', (game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED) && game.illumination <= 0.25);
+
+      const accuracy = player.attempts > 0
+        ? Math.round(((player.sharpHits + player.softHits) / player.attempts) * 100)
+        : 100;
+      hudAccuracyEl.textContent = game.state === GAME_STATES.MENU && player.attempts === 0 ? '--' : `${accuracy}%`;
 
       const candleLevel = (game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED)
         ? Math.max(0.08, game.illumination)
@@ -1782,6 +1801,7 @@
           const comboTimeExt = 0.08 + player.combo * 0.02;
           game.illumination = Math.min(1.0, game.illumination + comboTimeExt);
           game.timeLeft = Math.min(level.timeLimit, game.illumination * level.timeLimit);
+          showFeedback(`${collision.sharpnessClass} Capture · x${player.combo} Combo · +${Math.round(comboTimeExt * 100)}% Light`, 'good');
           if (player.capturedTargets.size >= level.targets.length) {
             completeLevel(false);
           } else {
@@ -1795,6 +1815,8 @@
           game.illumination = Math.max(0, game.illumination - 0.08);
           game.timeLeft = game.illumination * level.timeLimit;
           player.combo = 1;
+          player.comboTimer = 0;
+          showFeedback(`Misaligned (${collision.focusScorePct}%) · -8% Light`, 'warn');
           announce(`Misaligned capture (${collision.focusScorePct}%) — -8% illumination. Align & lock target first.`);
           if (game.illumination <= 0) {
             completeLevel(true);
@@ -1882,21 +1904,27 @@
       });
     });
 
-    btnGameAction.addEventListener('click', () => {
-      startLevel(game.state === GAME_STATES.PLAYING ? game.levelIndex : 0);
-    });
-
-    btnGamePause.addEventListener('click', () => {
+    const togglePause = () => {
       if (game.state === GAME_STATES.PLAYING) {
         game.state = GAME_STATES.PAUSED;
+        keysDown.clear();
+        showFeedback('Trial Paused', 'warn');
         announce('Trial paused');
-      } else if (game.state === GAME_STATES.PAUSED) {
+      } else if (game.state === GAME_STATES.PAUSED && !gameDialog.open) {
         game.state = GAME_STATES.PLAYING;
         game.lastFrameTime = performance.now();
+        showFeedback('Trial Resumed', 'good');
         announce('Trial resumed');
       }
       updateGameHud();
+    };
+
+    btnGameAction.addEventListener('click', () => {
+      keysDown.clear();
+      startLevel(game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED ? game.levelIndex : 0);
     });
+
+    btnGamePause.addEventListener('click', togglePause);
 
     btnGamePrimary.addEventListener('click', () => {
       gameDialog.close();
@@ -1995,6 +2023,9 @@
       } else if (e.code === 'Space' && tag !== 'BUTTON') {
         e.preventDefault();
         captureSilhouette();
+      } else if (e.key === 'Escape' && (game.state === GAME_STATES.PLAYING || game.state === GAME_STATES.PAUSED)) {
+        e.preventDefault();
+        togglePause();
       }
     });
 

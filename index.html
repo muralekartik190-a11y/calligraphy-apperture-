@@ -244,14 +244,15 @@
               <button type="button" class="level-pill is-locked" data-level-btn="3" disabled title="Level 4: Illuminator (Locked)">4 🔒</button>
               <button type="button" class="level-pill is-locked" data-level-btn="4" disabled title="Level 5: Grand Master (Locked)">5 🔒</button>
             </div>
-            <span class="hud-stat">Targets: <strong id="hud-targets">0/2</strong></span>
-            <div class="illumination-meter" id="illumination-meter" title="Available studio illumination">
-              <span class="hud-stat">Light: <strong id="hud-timer">100%</strong></span>
+            <span class="hud-stat">Left: <strong id="hud-targets">2</strong></span>
+            <div class="illumination-meter" id="illumination-meter" title="Countdown time &amp; available illumination">
+              <span class="hud-stat">Time: <strong id="hud-timer">-- · 100%</strong></span>
               <span class="illum-track" aria-hidden="true"><span class="illum-fill" id="illum-fill"></span></span>
             </div>
           </div>
           <div class="hud-center">
             <span class="lock-pill" id="hud-lock-pill" data-lock="out-of-range">Alignment: 0%</span>
+            <span class="hud-stat">Acc: <strong id="hud-accuracy">--</strong></span>
           </div>
           <div class="hud-right">
             <span class="hud-stat">Score: <strong id="hud-score">0</strong></span>
@@ -270,6 +271,7 @@
             <span class="objective-tag">Objective</span>
             <span id="objective-text">Press <strong>Start Trial</strong> to begin Level 1, or sketch freely on the parchment.</span>
           </div>
+          <div id="hud-feedback" class="hud-feedback" aria-live="polite"></div>
           <div class="parchment-sheet" id="parchment-sheet">
             <canvas id="paper-canvas" class="sheet-canvas" aria-hidden="true"></canvas>
             <canvas id="guides-canvas" class="sheet-canvas" aria-hidden="true"></canvas>

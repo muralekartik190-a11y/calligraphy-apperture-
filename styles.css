@@ -648,6 +648,40 @@ body[data-bg="botanical"] .prop-botanical {
   flex-shrink: 0;
 }
 
+.hud-feedback {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 6;
+  pointer-events: none;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background: rgba(20, 12, 7, 0.88);
+  border: 1px solid rgba(223, 180, 98, 0.45);
+  color: #fff3da;
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.hud-feedback.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.hud-feedback.is-good {
+  border-color: rgba(110, 231, 160, 0.72);
+  color: #c6ffe0;
+}
+
+.hud-feedback.is-warn {
+  border-color: rgba(255, 118, 117, 0.75);
+  color: #ffb8b0;
+}
+
 .parchment-sheet {
   position: relative;
   width: min(100%, 1040px);
