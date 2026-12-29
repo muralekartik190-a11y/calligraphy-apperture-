@@ -91,7 +91,7 @@
   });
 
   const LEVELS = [
-    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 12, timeLimit: 90, lockDist: 30, minFit: 0.55, maxFit: 1.95, minFocus: 0.45 },
+    { id: 1, name: 'Apprentice', targets: [0, 1], blades: 8, timeLimit: 150, lockDist: 36, minFit: 0.45, maxFit: 2.25, minFocus: 0.40 },
     { id: 2, name: 'Nocturnal', targets: [2, 4, 5], blades: 12, timeLimit: 75, lockDist: 22, minFit: 0.65, maxFit: 1.65, minFocus: 0.65 },
     { id: 3, name: 'Astrolabe', targets: [3, 6, 1, 7], blades: 16, timeLimit: 65, lockDist: 16, minFit: 0.72, maxFit: 1.48, minFocus: 0.78 },
     { id: 4, name: 'Illuminator', targets: [0, 5, 6, 7, 3], blades: 16, timeLimit: 60, lockDist: 12, minFit: 0.78, maxFit: 1.34, minFocus: 0.86 }
@@ -1199,6 +1199,7 @@
     const hudTimerEl = document.getElementById('hud-timer');
     const illumMeterEl = document.getElementById('illumination-meter');
     const illumFillEl = document.getElementById('illum-fill');
+    const objectiveTextEl = document.getElementById('objective-text');
     const hudLockPill = document.getElementById('hud-lock-pill');
     const hudScoreEl = document.getElementById('hud-score');
     const hudComboEl = document.getElementById('hud-combo');
@@ -1249,6 +1250,19 @@
       btnGamePause.disabled = game.state !== GAME_STATES.PLAYING && game.state !== GAME_STATES.PAUSED;
       btnGamePause.textContent = game.state === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
       btnGameAction.textContent = game.state === GAME_STATES.PLAYING ? 'Restart' : 'Start Trial';
+
+      const activeTarget = TARGETS[state.aperture.targetIndex];
+      if (game.state === GAME_STATES.MENU) {
+        objectiveTextEl.innerHTML = 'Press <strong>Start Trial</strong> to begin Level 1, or sketch freely on the parchment.';
+      } else if (game.state === GAME_STATES.PAUSED) {
+        objectiveTextEl.textContent = 'Trial paused — press Resume when ready.';
+      } else if (game.levelIndex === 0) {
+        objectiveTextEl.innerHTML = collisionState === 'locked'
+          ? `<strong>Locked onto ${activeTarget.name}!</strong> Press <kbd>Space</kbd> or <strong>Capture</strong>.`
+          : `Level 1: Frame <strong>${activeTarget.name}</strong> with <kbd>WASD</kbd>/<kbd>Arrows</kbd> &amp; <kbd>Scroll</kbd>, then press <kbd>Space</kbd>.`;
+      } else {
+        objectiveTextEl.innerHTML = `Frame <strong>${activeTarget.name}</strong> cleanly (<kbd>SHARP</kbd>) before illumination fades (${player.capturedTargets.size}/${level.targets.length}).`;
+      }
     };
 
     const setApertureOpening = (nextVal) => {
@@ -1350,6 +1364,10 @@
       }
 
       setBladeCount(level.blades);
+      if (game.levelIndex === 0) {
+        setApertureOpening(0.52);
+        setFocusDepth(0.75);
+      }
       switchTarget(level.targets[0], true);
       updateGameHud();
       announce(`Started Level ${level.id}: ${level.name}`);
