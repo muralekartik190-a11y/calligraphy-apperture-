@@ -483,21 +483,43 @@
     const maxRange = targetR + openR;
     const isColliding = state.aperture.active && openR > 6 && dist <= maxRange;
 
+    // Mathematical Optical Focus Detection (MTF-style Gaussian model)
+    const dNorm = dist / Math.max(1, targetR * 1.6);
+    const posFactor = Math.exp(-2.4 * dNorm * dNorm);
+
     const fitRatio = openR / Math.max(1, targetR);
+    const sizeFactor = Math.exp(-2.2 * Math.pow(fitRatio - 1.08, 2));
+
+    const focalTol = Math.max(0.16, 0.42 - game.levelIndex * 0.07);
+    const focalDelta = Math.max(0, requiredFocus - state.aperture.renderFocusDepth);
+    const focalFactor = Math.exp(-Math.pow(focalDelta / focalTol, 2));
+
+    const focusQuality = state.aperture.active && openR > 6
+      ? Math.pow(posFactor, 0.45) * Math.pow(sizeFactor, 0.25) * Math.pow(focalFactor, 0.30)
+      : 0;
+
+    const focusScorePct = Math.round(focusQuality * 100);
+    const sharpnessClass = focusQuality >= 0.78 ? 'SHARP' : focusQuality >= 0.45 ? 'SOFT' : 'BLURRED';
+    const blurPx = focusQuality >= 0.78 ? 0 : Number(((1 - focusQuality) * 7.5).toFixed(2));
+
     const fitOk = fitRatio >= level.minFit && fitRatio <= level.maxFit;
     const focusOk = state.aperture.renderFocusDepth >= requiredFocus;
-    const isLocked = isColliding && dist <= level.lockDist && fitOk && focusOk;
-
-    const distScore = Math.max(0, 1 - dist / Math.max(1, targetR * 2.2));
-    const fitScore = fitOk ? 1 : Math.max(0, 1 - Math.abs(fitRatio - 1.05) * 0.75);
-    const focusScore = Math.min(1, state.aperture.renderFocusDepth / Math.max(0.1, requiredFocus));
-    const alignmentPct = state.aperture.active
-      ? Math.round((distScore * 0.5 + fitScore * 0.25 + focusScore * 0.25) * 100)
-      : 0;
+    const isLocked = isColliding && dist <= level.lockDist && fitOk && focusOk && focusQuality >= 0.78;
 
     const collisionState = isLocked ? 'locked' : isColliding ? 'partial' : 'out-of-range';
     const needsFocus = isColliding && dist <= level.lockDist && fitOk && !focusOk;
-    game.collision = { isColliding, isLocked, alignmentPct, collisionState, needsFocus };
+
+    game.collision = {
+      isColliding,
+      isLocked,
+      alignmentPct: focusScorePct,
+      focusQuality,
+      focusScorePct,
+      sharpnessClass,
+      blurPx,
+      collisionState,
+      needsFocus
+    };
     return game.collision;
   }
 
@@ -1204,13 +1226,13 @@
       hudComboEl.textContent = `x${player.combo}`;
       hudBestEl.textContent = String(player.progress.highScore);
 
-      const { alignmentPct, collisionState, needsFocus } = game.collision;
+      const { alignmentPct, collisionState, needsFocus, sharpnessClass } = game.collision;
       hudLockPill.dataset.lock = collisionState;
       hudLockPill.textContent = collisionState === 'locked'
-        ? `LOCKED · ${alignmentPct}%`
+        ? `SHARP · ${alignmentPct}%`
         : needsFocus
           ? `Sharpen Focus · ${alignmentPct}%`
-          : `Alignment: ${alignmentPct}%`;
+          : `${sharpnessClass || 'BLURRED'} · ${alignmentPct}%`;
 
       btnGamePause.disabled = game.state !== GAME_STATES.PLAYING && game.state !== GAME_STATES.PAUSED;
       btnGamePause.textContent = game.state === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
@@ -1364,7 +1386,8 @@
 
         const meta = document.createElement('div');
         meta.className = 'gallery-card-meta';
-        meta.innerHTML = `<span>${cap.targetName} · ${cap.fstop}</span>`;
+        const badge = `<span class="sharpness-badge is-${(cap.sharpnessClass || 'BLURRED').toLowerCase()}">${cap.sharpnessClass || 'BLURRED'} ${cap.focusScorePct ?? 0}%</span>`;
+        meta.innerHTML = `<span>${cap.targetName} · ${cap.fstop}<br>${badge}</span>`;
 
         const dl = document.createElement('a');
         dl.href = cap.url;
@@ -1402,9 +1425,14 @@
       const sx = (cx - openR) * dpr;
       const sy = (cy - openR) * dpr;
       const sw = openR * 2 * dpr;
-      [paperCanvas, targetsCanvas, inkCanvas].forEach((src) => {
-        ctx.drawImage(src, sx, sy, sw, sw, 0, 0, size, size);
-      });
+      ctx.drawImage(paperCanvas, sx, sy, sw, sw, 0, 0, size, size);
+
+      if (collision.blurPx > 0.25 && 'filter' in ctx) {
+        ctx.filter = `blur(${collision.blurPx}px)`;
+      }
+      ctx.drawImage(targetsCanvas, sx, sy, sw, sw, 0, 0, size, size);
+      ctx.drawImage(inkCanvas, sx, sy, sw, sw, 0, 0, size, size);
+      ctx.filter = 'none';
 
       const target = TARGETS[state.aperture.targetIndex];
       state.captures.push({
@@ -1412,19 +1440,22 @@
         url: capCanvas.toDataURL('image/png'),
         targetId: target.id,
         targetName: target.name,
-        fstop: formatFStop(state.aperture.opening).split(' · ')[0]
+        fstop: formatFStop(state.aperture.opening).split(' · ')[0],
+        sharpnessClass: collision.sharpnessClass,
+        focusScorePct: collision.focusScorePct
       });
       renderGallery();
 
-      // Scoring & Level Progression
+      // Scoring & Level Progression (distinguishes SHARP vs SOFT vs BLURRED)
       if (collision.isColliding) {
+        const qualityMult = collision.sharpnessClass === 'SHARP' ? 1 : collision.sharpnessClass === 'SOFT' ? 0.5 : 0.15;
         const base = 100;
         const alignBonus = Math.round(collision.alignmentPct * 1.5);
         const lockBonus = collision.isLocked ? 75 : 0;
-        const earned = (base + alignBonus + lockBonus) * player.combo;
+        const earned = Math.round((base + alignBonus + lockBonus) * qualityMult * player.combo);
         player.score += earned;
         player.levelScore += earned;
-        player.combo = collision.isLocked ? Math.min(8, player.combo + 1) : 1;
+        player.combo = collision.sharpnessClass === 'SHARP' ? Math.min(8, player.combo + 1) : 1;
         player.bestCombo = Math.max(player.bestCombo, player.combo);
         if (player.score > player.progress.highScore) {
           player.progress.highScore = player.score;
@@ -1436,7 +1467,10 @@
 
       if (game.state === GAME_STATES.PLAYING) {
         const level = LEVELS[game.levelIndex];
-        if (level.targets.includes(state.aperture.targetIndex) && collision.isColliding) {
+        const minAccept = game.levelIndex === 0 ? 'SOFT' : 'SHARP';
+        const accepted = collision.sharpnessClass === 'SHARP' || (minAccept === 'SOFT' && collision.sharpnessClass === 'SOFT');
+
+        if (level.targets.includes(state.aperture.targetIndex) && collision.isColliding && accepted) {
           player.capturedTargets.add(state.aperture.targetIndex);
           if (player.capturedTargets.size >= level.targets.length) {
             completeLevel(false);
@@ -1446,6 +1480,8 @@
               switchTarget(nextUncaptured, true);
             }
           }
+        } else if (!accepted && collision.isColliding) {
+          announce(`${collision.sharpnessClass} capture (${collision.focusScorePct}%) — align & sharpen focus for a SHARP capture`);
         }
       }
 

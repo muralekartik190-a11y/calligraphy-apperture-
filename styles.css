@@ -866,6 +866,18 @@ kbd {
   color: var(--text-muted);
 }
 
+.sharpness-badge {
+  display: inline-block;
+  margin-top: 2px;
+  font-weight: 600;
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+}
+
+.sharpness-badge.is-sharp { color: #8af0b4; }
+.sharpness-badge.is-soft { color: #ffd180; }
+.sharpness-badge.is-blurred { color: #ff8e80; }
+
 .game-summary {
   display: flex;
   flex-direction: column;
